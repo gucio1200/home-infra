@@ -15,6 +15,3 @@ spec:
         name: crunchy-userinit
   values:
     fullnameOverride: crunchy-userinit-controller
-    extraEnv:
-      - name: CRUI_PGO_VERSION
-        value: v1beta1
