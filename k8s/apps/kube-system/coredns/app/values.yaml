@@ -43,7 +43,7 @@ servers:
       - name: cache
         configBlock: |-
           prefetch 20
-          serve_stale
+          serve_stale 1h verify 100ms
       - name: loop
       - name: reload
       - name: loadbalance
