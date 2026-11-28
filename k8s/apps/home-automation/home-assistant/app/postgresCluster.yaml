@@ -25,6 +25,9 @@ spec:
           region: "us-east-1"
       options:
         - --type=immediate
+  config:
+    parameters:
+      idle_in_transaction_session_timeout: 60s
   patroni:
     dynamicConfiguration:
       synchronous_mode: true
