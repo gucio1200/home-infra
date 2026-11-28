@@ -19,12 +19,15 @@ spec:
       annotations:
         external-dns.kubernetes.io/hostname: postgres.k8sj.io
 
+  config:
+    parameters:
+      max_wal_size: 5GB
+      synchronous_commit: "on"
+
   patroni: # turn on sync writes to at least 1 other replica
     dynamicConfiguration:
       synchronous_mode: true
       postgresql:
-        max_wal_size: 5GB
-        synchronous_commit: "on"
         pg_hba:
           - hostnossl all all 10.244.0.0/16 md5 # Needed because dbman does not support SSL yet
           - hostssl all all all md5

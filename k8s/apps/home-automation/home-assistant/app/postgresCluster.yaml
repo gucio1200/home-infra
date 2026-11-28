@@ -28,11 +28,10 @@ spec:
   config:
     parameters:
       idle_in_transaction_session_timeout: 60s
+      synchronous_commit: "on"
   patroni:
     dynamicConfiguration:
       synchronous_mode: true
-      postgresql:
-        synchronous_commit: "on"
   instances:
     - name: postgres
       # A second instance lets Patroni fail over within seconds instead of the recorder losing the database
