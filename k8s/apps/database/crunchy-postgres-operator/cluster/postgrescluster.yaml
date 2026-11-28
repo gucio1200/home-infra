@@ -64,11 +64,6 @@ spec:
         - autobrr
       password:
         type: AlphaNumeric
-    - name: wallabag
-      databases:
-        - wallabag
-      password:
-        type: AlphaNumeric
     - name: openwebui
       databases:
         - openwebui
