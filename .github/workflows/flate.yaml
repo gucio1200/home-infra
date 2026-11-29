@@ -2,13 +2,17 @@
 name: Flate
 
 on:
+  push:
+    branches:
+      - main
   pull_request:
     branches:
       - main
+  workflow_dispatch:
 
 concurrency:
-  group: ${{ github.workflow }}-${{ github.event.number || github.ref }}
-  cancel-in-progress: true
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 permissions:
   contents: read
@@ -19,26 +23,11 @@ env:
   FLATE_SOURCE_ROOT: flux-system/flux-system=.
 
 jobs:
-  filter-changes:
-    name: Filter changes
-    runs-on: ubuntu-latest
-    outputs:
-      changed-files: ${{ steps.changed-files.outputs.changed_files }}
-    steps:
-      - name: Get changed files
-        id: changed-files
-        uses: bjw-s-labs/action-changed-files@147be9638332cf68fd60714a610509d7a9360d60 # v0.7.0
-        with:
-          patterns: |-
-            k8s/**/*
-            .github/workflows/flate.yaml
-
   test:
-    if: ${{ needs.filter-changes.outputs.changed-files != '[]' }}
     name: Flate Test
     runs-on: ubuntu-latest
-    needs:
-      - filter-changes
+    permissions:
+      contents: read
     steps:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -57,11 +46,11 @@ jobs:
         run: mise exec "aqua:home-operations/flate@${FLATE_VERSION}" -- flate test
 
   diff:
-    if: ${{ needs.filter-changes.outputs.changed-files != '[]' }}
+    if: ${{ github.event_name == 'pull_request' }}
     name: Flate Diff
     runs-on: ubuntu-latest
-    needs:
-      - filter-changes
+    permissions:
+      contents: read
     steps:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -82,10 +71,10 @@ jobs:
           BASE_REF: ${{ github.event.pull_request.base.ref }}
         run: |
           mise exec "aqua:home-operations/flate@${FLATE_VERSION}" -- flate diff --base "origin/${BASE_REF}" -o github > diff.md
-          cat diff.md >> "${GITHUB_STEP_SUMMARY}"
+          head -c 1000000 diff.md >> "${GITHUB_STEP_SUMMARY}"
           if [ "$(wc -c < diff.md)" -gt 60000 ]; then
             head -c 60000 diff.md > comment.md
-            printf '\n\n_The diff is truncated; the job summary has the full output._\n' >> comment.md
+            printf '\n\n_The diff is truncated; the job summary has the rest._\n' >> comment.md
           else
             cp diff.md comment.md
           fi
@@ -104,8 +93,8 @@ jobs:
           app-id: ${{ secrets.APP_ID }}
           private-key: ${{ secrets.APP_PRIVATE_KEY }}
 
-      - if: ${{ steps.diff.outputs.diff != '' }}
-        name: Add Comment
+      - name: Add Comment
+        if: ${{ steps.app-token.outputs.token != '' }}
         uses: marocchino/sticky-pull-request-comment@5770ad5eb8f42dd2c4f34da00c94c5381e49af88 # v3.0.5
         with:
           GITHUB_TOKEN: ${{ steps.app-token.outputs.token }}
@@ -113,13 +102,14 @@ jobs:
           message: ${{ steps.diff.outputs.diff }}
 
   flate-success:
+    if: ${{ !cancelled() }}
     needs:
       - test
       - diff
-    if: ${{ !cancelled() }}
     name: Flate successful
     runs-on: ubuntu-latest
+    permissions: {}
     steps:
       - name: Check job status
-        if: ${{ contains(needs.*.result, 'failure') }}
+        if: ${{ contains(needs.*.result, 'failure') || contains(needs.*.result, 'cancelled') }}
         run: exit 1

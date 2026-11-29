@@ -11,7 +11,7 @@ GitOps repo for a Talos Linux Kubernetes homelab. Flux reconciles `k8s/` from `m
 - `k8s/components/`: Kustomize Components (`volsync`, `dragonfly`, `keda/*`, `mcp-auth`).
 - `k8s/bootstrap/`: Talos config for talhelper (`talos/talconfig.yaml`; generated `clusterconfig/` is gitignored), Flux bootstrap secrets and `helmfile.yaml`, which installs the base charts and Flux on a new cluster with the chart, version and values read from each app's `ocirepository.yaml` and `values.yaml`.
 - `k8s/tools/`: one-off maintenance manifests and scripts; Flux does not apply them.
-- `.github/`: Renovate config (`renovate.json5`, `renovate/*.json5`) and the flux-local CI workflow.
+- `.github/`: Renovate config (`renovate.json5`, `renovate/*.json5`) and the flate CI workflow (`flate test`, plus the rendered diff as a PR comment).
 
 ## Conventions
 
@@ -27,8 +27,8 @@ GitOps repo for a Talos Linux Kubernetes homelab. Flux reconciles `k8s/` from `m
 ## Validation
 
 - One directory: `kustomize build <dir> --load-restrictor=LoadRestrictionsNone`.
-- Whole repo, as CI does: `flux-local test --enable-helm --all-namespaces --path k8s/flux -v`.
-- Rendered diff against `main`: `flux-local diff helmrelease --path k8s/flux --path-orig <main checkout>/k8s/flux --all-namespaces --unified 6` (same with `kustomization`).
+- Whole repo, as CI does: `FLATE_SOURCE_ROOT=flux-system/flux-system=. flate test`.
+- Rendered diff against `main`, as in the PR comment: `FLATE_SOURCE_ROOT=flux-system/flux-system=. flate diff --base origin/main`; it covers what the app Kustomizations render, not the root layer.
 - Against the live cluster: build the manifests and diff them with the flux MCP `diff_kubernetes_manifest`.
 
 ## Cluster access
