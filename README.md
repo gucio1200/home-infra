@@ -36,12 +36,7 @@ Feel free to open a [Github issue](https://github.com/budimanjojo/home-cluster/i
 
 ## :memo:&nbsp; After bootstrap
 
-1. Deploy [cilium](https://cilium.io/) : `kubectl kustomize --enable-helm ./cni | kubectl apply -f -`
-2. Deploy [kubelet-csr-approver](https://github.com/postfinance/kubelet-csr-approver) `kubectl kustomize --enable-helm ./kubelet-csr-approver | kubectl apply -f -` to approve csr issued by talos nodes (that will allow to see pods logs).
-3. Deploy [flux](https://github.com/fluxcd/flux2) `kubectl apply -k ./flux`
-4. Create flux github secret `kubectl apply -f ./flux/.decrypted\~github-deploy-key.sops.yaml`
-5. Create sops secret `cat ~/.config/sops/age/keys.txt | kubectl create secret generic sops-age --namespace=flux-system --from-file=age.agekey=/dev/stdin`
-6. Apply flux cluster configuration `kubectl apply -k kubernetes/flux`
-7. Apply flux base configuration `kubectl apply -f kubernetes/base/flux.yaml`
-8. Apply flux core `kubectl apply -f kubernetes/cluster-0/core/flux.yaml`
-9. Apply flux apps `kubectl apply -f kubernetes/cluster-0/apps/flux.yaml`
+1. Install the base charts and Flux: `helmfile --file k8s/bootstrap/helmfile.yaml sync` (CRDs, cilium, coredns, kubelet-csr-approver, spegel, flux-operator, flux-instance)
+2. Create the Flux deploy key secret: `sops -d k8s/bootstrap/flux/github-deploy-key.sops.yaml | kubectl apply -f -`
+3. Create the SOPS secret: `sops -d k8s/bootstrap/flux/age-key.sops.yaml | kubectl apply -f -`
+4. Apply the Flux sync configuration: `kubectl apply --server-side -k k8s/flux/config`
