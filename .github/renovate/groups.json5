@@ -13,6 +13,14 @@
       separateMinorPatch: true,
     },
     {
+      description: "Flux Operator charts, Flux distribution and MCP image",
+      groupName: "Flux Operator",
+      matchPackagePatterns: ["flux-operator", "flux-instance", "controlplaneio-fluxcd/distribution"],
+      group: {
+        commitMessageTopic: "{{{groupName}}} group",
+      },
+    },
+    {
       description: "Rook-Ceph image and chart",
       groupName: "Rook Ceph",
       matchPackagePatterns: ["rook.ceph"],
