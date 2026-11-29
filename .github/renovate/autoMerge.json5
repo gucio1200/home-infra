@@ -24,11 +24,5 @@
       matchPackageNames: ["quay.io/ceph/ceph", "ghcr.io/home-operations/charts-mirror/ceph-csi-drivers"],
       automerge: false,
     },
-    {
-      description: "Flux and Flux Operator updates wait for a reviewed PR until the Flux Operator migration is finished",
-      matchPackagePatterns: ["^flux", "^ghcr.io/fluxcd/", "flux-operator", "flux-instance", "controlplaneio-fluxcd/distribution"],
-      automerge: false,
-      prBodyNotes: ["The Flux Operator migration is in progress: merge this only after it is finished."],
-    },
   ],
 }

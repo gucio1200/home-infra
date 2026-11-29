@@ -10,9 +10,6 @@ instance:
     - kustomize-controller
     - helm-controller
     - notification-controller
-    - image-reflector-controller
-    - image-automation-controller
-    - source-watcher
   cluster:
     networkPolicy: false
   kustomize:
@@ -36,16 +33,6 @@ instance:
         target:
           kind: Deployment
           name: (kustomize-controller|helm-controller|source-controller)
-      - patch: |
-          apiVersion: apps/v1
-          kind: Deployment
-          metadata:
-            name: not-used
-          spec:
-            replicas: 0
-        target:
-          kind: Deployment
-          name: (image-reflector-controller|image-automation-controller)
       - patch: |
           - op: add
             path: /spec/template/spec/containers/0/args/-
