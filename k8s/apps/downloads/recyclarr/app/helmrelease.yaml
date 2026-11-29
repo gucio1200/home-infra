@@ -12,17 +12,9 @@ spec:
   values:
     controllers:
       recyclarr:
-        type: cronjob
-
         annotations:
           reloader.stakater.com/auto: "true"
 
-        cronjob:
-          schedule: "@daily"
-          backoffLimit: 0
-          concurrencyPolicy: Forbid
-          failedJobsHistory: 1
-          successfulJobsHistory: 0
         pod:
           securityContext:
             runAsUser: 2000
@@ -35,12 +27,35 @@ spec:
             image:
               repository: ghcr.io/recyclarr/recyclarr
               tag: 9.0.0
-            args:
-              - recyclarr
-              - sync
+            env:
+              RECYCLARR_API_KEY_FILE: /secrets/api-key
             envFrom:
               - secretRef:
                   name: recyclarr-secret
+            probes:
+              startup:
+                enabled: true
+                custom: true
+                spec:
+                  httpGet:
+                    path: /livez
+                    port: &management 7983
+                  periodSeconds: 5
+                  failureThreshold: 60
+              liveness:
+                enabled: true
+                custom: true
+                spec:
+                  httpGet:
+                    path: /livez
+                    port: *management
+              readiness:
+                enabled: true
+                custom: true
+                spec:
+                  httpGet:
+                    path: /readyz
+                    port: *management
             resources:
               requests:
                 cpu: 5m
@@ -67,3 +82,15 @@ spec:
         globalMounts:
           - path: /config/recyclarr.yml
             subPath: recyclarr.yml
+          - path: /config/settings.yml
+            subPath: settings.yml
+      api-key:
+        type: secret
+        name: recyclarr-api-key
+        globalMounts:
+          - path: /secrets
+            readOnly: true
+      tmp:
+        type: emptyDir
+        globalMounts:
+          - path: /tmp
