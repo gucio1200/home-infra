@@ -9,8 +9,8 @@ spec:
   path: "./k8s/apps/database/ext-postgres-operator/app"
   prune: true
   sourceRef:
-    kind: GitRepository
-    name: flux-system
+    kind: ExternalArtifact
+    name: database-ext-postgres-operator
   wait: true
   retryInterval: 1m
   timeout: 5m

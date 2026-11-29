@@ -15,8 +15,8 @@ spec:
   path: ./k8s/apps/database/crunchy-postgres-operator/operator
   prune: true
   sourceRef:
-    kind: GitRepository
-    name: flux-system
+    kind: ExternalArtifact
+    name: database-crunchy-postgres-operator
   wait: true
 ---
 # yaml-language-server: $schema=https://kubernetes-schemas.pages.dev/kustomize.toolkit.fluxcd.io/kustomization_v1.json
@@ -35,8 +35,8 @@ spec:
   path: ./k8s/apps/database/crunchy-postgres-operator/cluster
   prune: true
   sourceRef:
-    kind: GitRepository
-    name: flux-system
+    kind: ExternalArtifact
+    name: database-crunchy-postgres-operator
   wait: true
   dependsOn:
     - name: crunchy-postgres-operator
@@ -57,8 +57,8 @@ spec:
   path: ./k8s/apps/database/crunchy-postgres-operator/clustersecretstore
   prune: true
   sourceRef:
-    kind: GitRepository
-    name: flux-system
+    kind: ExternalArtifact
+    name: database-crunchy-postgres-operator
   wait: true
   dependsOn:
     - name: crunchy-postgres-operator-cluster
@@ -80,8 +80,8 @@ spec:
   path: ./k8s/apps/database/crunchy-postgres-operator/userinit-controller
   prune: true
   sourceRef:
-    kind: GitRepository
-    name: flux-system
+    kind: ExternalArtifact
+    name: database-crunchy-postgres-operator
   wait: true
   dependsOn:
     - name: crunchy-postgres-operator-cluster

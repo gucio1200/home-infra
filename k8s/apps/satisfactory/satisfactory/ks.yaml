@@ -15,8 +15,8 @@ spec:
   path: ./k8s/apps/satisfactory/satisfactory/app
   prune: true
   sourceRef:
-    kind: GitRepository
-    name: flux-system
+    kind: ExternalArtifact
+    name: satisfactory-satisfactory
   interval: 10m
   wait: false
   postBuild:

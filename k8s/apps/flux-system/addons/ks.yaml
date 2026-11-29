@@ -9,8 +9,8 @@ spec:
   path: ./k8s/apps/flux-system/addons/monitoring
   prune: true
   sourceRef:
-    kind: GitRepository
-    name: flux-system
+    kind: ExternalArtifact
+    name: flux-system-addons
   wait: true
   interval: 10m
   retryInterval: 1m
@@ -27,8 +27,8 @@ spec:
   path: ./k8s/apps/flux-system/addons/alerts
   prune: true
   sourceRef:
-    kind: GitRepository
-    name: flux-system
+    kind: ExternalArtifact
+    name: flux-system-addons
   wait: true
   interval: 10m
   retryInterval: 1m

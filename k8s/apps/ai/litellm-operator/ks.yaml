@@ -17,9 +17,8 @@ spec:
   path: ./k8s/apps/ai/litellm-operator/app
   prune: true
   sourceRef:
-    kind: GitRepository
-    name: flux-system
-    namespace: flux-system
+    kind: ExternalArtifact
+    name: ai-litellm-operator
   targetNamespace: ai
   timeout: 5m
   wait: false

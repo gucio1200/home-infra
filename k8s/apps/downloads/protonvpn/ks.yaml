@@ -15,8 +15,8 @@ spec:
   path: "./k8s/apps/downloads/protonvpn/app"
   prune: true
   sourceRef:
-    kind: GitRepository
-    name: flux-system
+    kind: ExternalArtifact
+    name: downloads-protonvpn
   wait: true
   dependsOn:
     - name: onepassword-connect

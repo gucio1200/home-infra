@@ -19,9 +19,8 @@ spec:
       APP: *app
   prune: true
   sourceRef:
-    kind: GitRepository
-    name: flux-system
-    namespace: flux-system
+    kind: ExternalArtifact
+    name: networking-unifi-mcp
   targetNamespace: networking
   timeout: 5m
   wait: false

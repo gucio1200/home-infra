@@ -15,9 +15,8 @@ spec:
   path: ./k8s/apps/kube-system/intel-gpu-resource-driver/app
   prune: true
   sourceRef:
-    kind: GitRepository
-    name: flux-system
-    namespace: flux-system
+    kind: ExternalArtifact
+    name: kube-system-intel-gpu-resource-driver
   targetNamespace: kube-system
   timeout: 5m
   wait: true

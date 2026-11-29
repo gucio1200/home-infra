@@ -15,8 +15,8 @@ spec:
   path: "./k8s/apps/home-automation/esphome/app"
   prune: true
   sourceRef:
-    kind: GitRepository
-    name: flux-system
+    kind: ExternalArtifact
+    name: home-automation-esphome
   wait: false
   dependsOn:
     - name: cluster-apps-multus
@@ -46,7 +46,7 @@ spec:
       APP: esphome-mcp
   prune: true
   sourceRef:
-    kind: GitRepository
-    name: flux-system
+    kind: ExternalArtifact
+    name: home-automation-esphome
   targetNamespace: home-automation
   wait: false

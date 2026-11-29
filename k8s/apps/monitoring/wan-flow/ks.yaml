@@ -12,8 +12,8 @@ spec:
   path: ./k8s/apps/monitoring/wan-flow/app
   prune: true
   sourceRef:
-    kind: GitRepository
-    name: flux-system
+    kind: ExternalArtifact
+    name: monitoring-wan-flow
   wait: false
   interval: 30m
   retryInterval: 1m

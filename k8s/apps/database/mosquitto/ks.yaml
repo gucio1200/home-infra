@@ -15,8 +15,7 @@ spec:
   path: "./k8s/apps/database/mosquitto/app"
   prune: true
   sourceRef:
-    kind: GitRepository
-    name: flux-system
-    namespace: flux-system
+    kind: ExternalArtifact
+    name: database-mosquitto
   targetNamespace: database
   timeout: 5m

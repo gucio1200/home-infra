@@ -12,8 +12,8 @@ spec:
       app.kubernetes.io/name: *appname
   path: "./k8s/apps/kube-system/generic-device-plugin/app"
   sourceRef:
-    kind: GitRepository
-    name: flux-system
+    kind: ExternalArtifact
+    name: kube-system-generic-device-plugin
   interval: 30m
   timeout: 5m
   prune: true

@@ -17,9 +17,8 @@ spec:
   path: ./k8s/apps/rook-ceph/ceph-csi-drivers/app
   prune: true
   sourceRef:
-    kind: GitRepository
-    name: flux-system
-    namespace: flux-system
+    kind: ExternalArtifact
+    name: rook-ceph-ceph-csi-drivers
   targetNamespace: rook-ceph
   timeout: 5m
   wait: true

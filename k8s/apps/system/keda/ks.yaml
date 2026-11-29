@@ -13,8 +13,8 @@ spec:
   path: "./k8s/apps/system/keda/app"
   prune: true
   sourceRef:
-    kind: GitRepository
-    name: flux-system
+    kind: ExternalArtifact
+    name: system-keda
   targetNamespace: system
   timeout: 5m
   wait: true

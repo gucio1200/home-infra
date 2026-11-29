@@ -15,8 +15,8 @@ spec:
   path: ./k8s/apps/database/emqx/operator
   prune: true
   sourceRef:
-    kind: GitRepository
-    name: flux-system
+    kind: ExternalArtifact
+    name: database-emqx
   wait: true
   dependsOn:
     - name: cluster-apps-cert-manager
@@ -37,8 +37,8 @@ spec:
   path: ./k8s/apps/database/emqx/cluster
   prune: true
   sourceRef:
-    kind: GitRepository
-    name: flux-system
+    kind: ExternalArtifact
+    name: database-emqx
   wait: true
   dependsOn:
     - name: emqx-operator

@@ -18,8 +18,8 @@ spec:
   path: "./k8s/apps/database/dragonfly-operator/app"
   prune: true
   sourceRef:
-    kind: GitRepository
-    name: flux-system
+    kind: ExternalArtifact
+    name: database-dragonfly-operator
   targetNamespace: database
   timeout: 5m
   wait: false

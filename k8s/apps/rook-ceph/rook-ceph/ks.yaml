@@ -9,8 +9,8 @@ spec:
   path: "./k8s/apps/rook-ceph/rook-ceph/operator"
   prune: true
   sourceRef:
-    kind: GitRepository
-    name: flux-system
+    kind: ExternalArtifact
+    name: rook-ceph-rook-ceph
   wait: true
 
 ---
@@ -41,5 +41,5 @@ spec:
   path: "./k8s/apps/rook-ceph/rook-ceph/cluster"
   prune: true
   sourceRef:
-    kind: GitRepository
-    name: flux-system
+    kind: ExternalArtifact
+    name: rook-ceph-rook-ceph

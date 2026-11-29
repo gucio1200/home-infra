@@ -15,8 +15,8 @@ spec:
   path: "./k8s/apps/media/jellyseerr/app"
   prune: true
   sourceRef:
-    kind: GitRepository
-    name: flux-system
+    kind: ExternalArtifact
+    name: media-jellyseerr
   wait: true
   dependsOn:
     - name: cluster-apps-rook-ceph-cluster

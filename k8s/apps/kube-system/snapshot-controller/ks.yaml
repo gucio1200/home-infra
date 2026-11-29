@@ -8,8 +8,8 @@ spec:
   path: ./k8s/apps/kube-system/snapshot-controller/app
   prune: true
   sourceRef:
-    kind: GitRepository
-    name: flux-system
+    kind: ExternalArtifact
+    name: kube-system-snapshot-controller
   interval: 10m
   retryInterval: 1m
   timeout: 5m

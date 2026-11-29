@@ -6,8 +6,8 @@ metadata:
 spec:
   interval: 10m
   sourceRef:
-    kind: GitRepository
-    name: flux-system
+    kind: ExternalArtifact
+    name: kyverno-kyverno
   path: ./k8s/apps/kyverno/kyverno/app
   prune: true
   wait: true
@@ -25,8 +25,8 @@ spec:
     - name: cluster-apps-kyverno
   interval: 10m
   sourceRef:
-    kind: GitRepository
-    name: flux-system
+    kind: ExternalArtifact
+    name: kyverno-kyverno
   path: ./k8s/apps/kyverno/kyverno/policies
   prune: true
   wait: true

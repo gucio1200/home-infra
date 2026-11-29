@@ -10,8 +10,8 @@ spec:
   path: "./k8s/apps/networking/multus/app"
   prune: true
   sourceRef:
-    kind: GitRepository
-    name: flux-system
+    kind: ExternalArtifact
+    name: networking-multus
   wait: true
   retryInterval: 1m
   timeout: 15m
@@ -27,8 +27,8 @@ spec:
   path: "./k8s/apps/networking/multus/config"
   prune: true
   sourceRef:
-    kind: GitRepository
-    name: flux-system
+    kind: ExternalArtifact
+    name: networking-multus
   wait: true
   retryInterval: 1m
   timeout: 15m

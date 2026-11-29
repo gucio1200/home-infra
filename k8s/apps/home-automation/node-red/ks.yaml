@@ -13,11 +13,11 @@ spec:
     labels:
       app.kubernetes.io/name: *appname
   interval: 10m
-  path: "./k8s/apps/home-automation//node-red/app"
+  path: "./k8s/apps/home-automation/node-red/app"
   prune: true
   sourceRef:
-    kind: GitRepository
-    name: flux-system
+    kind: ExternalArtifact
+    name: home-automation-node-red
   wait: false # no flux ks dependents
   postBuild:
     substitute:

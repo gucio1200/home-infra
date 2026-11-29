@@ -23,8 +23,7 @@ spec:
       APP: *app
       VOLSYNC_CAPACITY: 5Gi
   sourceRef:
-    kind: GitRepository
-    name: flux-system
-    namespace: flux-system
+    kind: ExternalArtifact
+    name: ai-openweb-ui
   targetNamespace: ai
   timeout: 5m

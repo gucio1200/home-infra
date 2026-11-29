@@ -14,8 +14,8 @@ spec:
   path: ./k8s/apps/networking/unifi-controller/app
   prune: true
   sourceRef:
-    kind: GitRepository
-    name: flux-system
+    kind: ExternalArtifact
+    name: networking-unifi-controller
   wait: true
   interval: 10m
   postBuild:

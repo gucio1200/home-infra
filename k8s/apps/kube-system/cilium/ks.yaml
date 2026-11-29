@@ -13,8 +13,8 @@ spec:
   path: "./k8s/apps/kube-system/cilium/app"
   prune: false
   sourceRef:
-    kind: GitRepository
-    name: flux-system
+    kind: ExternalArtifact
+    name: kube-system-cilium
   wait: true
   retryInterval: 1m
   timeout: 15m
@@ -36,7 +36,7 @@ spec:
   path: "./k8s/apps/kube-system/cilium/config"
   prune: false
   sourceRef:
-    kind: GitRepository
-    name: flux-system
+    kind: ExternalArtifact
+    name: kube-system-cilium
   timeout: 5m
   wait: false

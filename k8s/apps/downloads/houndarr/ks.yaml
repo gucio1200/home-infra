@@ -16,8 +16,8 @@ spec:
   path: "./k8s/apps/downloads/houndarr/app"
   prune: true
   sourceRef:
-    kind: GitRepository
-    name: flux-system
+    kind: ExternalArtifact
+    name: downloads-houndarr
   wait: true
   dependsOn:
     - name: cluster-apps-rook-ceph-cluster

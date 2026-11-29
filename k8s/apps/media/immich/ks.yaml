@@ -13,8 +13,8 @@ spec:
   path: "./k8s/apps/media/immich/app"
   prune: true
   sourceRef:
-    kind: GitRepository
-    name: flux-system
+    kind: ExternalArtifact
+    name: media-immich
   wait: true
   retryInterval: 1m
   timeout: 5m
