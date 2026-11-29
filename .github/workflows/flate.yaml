@@ -20,7 +20,6 @@ permissions:
 env:
   # renovate: depName=home-operations/flate datasource=github-releases extractVersion=^v(?<version>.*)$
   FLATE_VERSION: "0.8.1"
-  FLATE_SOURCE_ROOT: flux-system/flux-system=.
 
 jobs:
   test:
@@ -35,7 +34,7 @@ jobs:
           persist-credentials: false
 
       - name: Setup mise
-        uses: jdx/mise-action@3277a0f272901982804abc53abd93520db809be4 # v5.4.0
+        uses: jdx/mise-action@924e7c586e33d7d4bae9c14e26c5d22e2beb6e78 # v5.3.0
         with:
           cache: false
           install: false
@@ -52,48 +51,55 @@ jobs:
     permissions:
       contents: read
     steps:
-      - name: Checkout
+      - name: Checkout Pull Request Branch
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          fetch-depth: 0
+          path: pull
+          persist-credentials: false
+
+      - name: Checkout Base Branch
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.event.pull_request.base.ref }}
+          path: base
           persist-credentials: false
 
       - name: Setup mise
-        uses: jdx/mise-action@3277a0f272901982804abc53abd93520db809be4 # v5.4.0
+        uses: jdx/mise-action@924e7c586e33d7d4bae9c14e26c5d22e2beb6e78 # v5.3.0
         with:
           cache: false
           install: false
 
       - name: Run flate diff
         id: diff
+        working-directory: pull
         env:
           MISE_GITHUB_TOKEN: ${{ github.token }}
-          BASE_REF: ${{ github.event.pull_request.base.ref }}
         run: |
-          mise exec "aqua:home-operations/flate@${FLATE_VERSION}" -- flate diff --base "origin/${BASE_REF}" -o github > diff.txt
-          : > comment.md
-          if [ -s diff.txt ]; then
+          mise exec "aqua:home-operations/flate@${FLATE_VERSION}" -- flate diff --path-orig ../base -o github > "${RUNNER_TEMP}/diff.txt"
+          : > "${RUNNER_TEMP}/comment.md"
+          if [ -s "${RUNNER_TEMP}/diff.txt" ]; then
             {
               echo '```diff'
-              head -c 900000 diff.txt
+              head -c 900000 "${RUNNER_TEMP}/diff.txt"
               echo
               echo '```'
             } >> "${GITHUB_STEP_SUMMARY}"
             {
               echo '```diff'
-              head -c 60000 diff.txt
+              head -c 60000 "${RUNNER_TEMP}/diff.txt"
               echo
               echo '```'
-              if [ "$(wc -c < diff.txt)" -gt 60000 ]; then
+              if [ "$(wc -c < "${RUNNER_TEMP}/diff.txt")" -gt 60000 ]; then
                 echo
                 echo '_The diff is truncated; the job summary has the rest._'
               fi
-            } > comment.md
+            } > "${RUNNER_TEMP}/comment.md"
           fi
           delimiter="EOF_$(openssl rand -hex 8)"
           {
             echo "diff<<${delimiter}"
-            cat comment.md
+            cat "${RUNNER_TEMP}/comment.md"
             echo "${delimiter}"
           } >> "${GITHUB_OUTPUT}"
 
