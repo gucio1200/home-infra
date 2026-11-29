@@ -27,8 +27,8 @@ GitOps repo for a Talos Linux Kubernetes homelab. Flux reconciles `k8s/` from `m
 ## Validation
 
 - One directory: `kustomize build <dir> --load-restrictor=LoadRestrictionsNone`.
-- Whole repo, as CI does: `FLATE_SOURCE_ROOT=flux-system/flux-system=. flate test`.
-- Rendered diff against `main`, as in the PR comment: `FLATE_SOURCE_ROOT=flux-system/flux-system=. flate diff --base origin/main`; it covers what the app Kustomizations render, not the root layer.
+- Whole repo, as CI does: `flate test`.
+- Rendered diff against `main`, as in the PR comment: `flate diff --path-orig <main checkout>`; `--base` currently fails on this repo with a redispatch error.
 - Against the live cluster: build the manifests and diff them with the flux MCP `diff_kubernetes_manifest`.
 
 ## Cluster access
