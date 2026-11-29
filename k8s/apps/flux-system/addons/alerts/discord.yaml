@@ -31,6 +31,12 @@ spec:
       name: "*"
     - kind: OCIRepository
       name: "*"
+    - kind: ArtifactGenerator
+      name: "*"
+    - kind: ExternalArtifact
+      name: "*"
+    - kind: FluxInstance
+      name: "*"
   exclusionList:
     - "error.*lookup github\\.com"
     - "error.*lookup raw\\.githubusercontent\\.com"
