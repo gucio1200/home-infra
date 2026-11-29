@@ -70,13 +70,25 @@ jobs:
           MISE_GITHUB_TOKEN: ${{ github.token }}
           BASE_REF: ${{ github.event.pull_request.base.ref }}
         run: |
-          mise exec "aqua:home-operations/flate@${FLATE_VERSION}" -- flate diff --base "origin/${BASE_REF}" -o github > diff.md
-          head -c 1000000 diff.md >> "${GITHUB_STEP_SUMMARY}"
-          if [ "$(wc -c < diff.md)" -gt 60000 ]; then
-            head -c 60000 diff.md > comment.md
-            printf '\n\n_The diff is truncated; the job summary has the rest._\n' >> comment.md
-          else
-            cp diff.md comment.md
+          mise exec "aqua:home-operations/flate@${FLATE_VERSION}" -- flate diff --base "origin/${BASE_REF}" -o github > diff.txt
+          : > comment.md
+          if [ -s diff.txt ]; then
+            {
+              echo '```diff'
+              head -c 900000 diff.txt
+              echo
+              echo '```'
+            } >> "${GITHUB_STEP_SUMMARY}"
+            {
+              echo '```diff'
+              head -c 60000 diff.txt
+              echo
+              echo '```'
+              if [ "$(wc -c < diff.txt)" -gt 60000 ]; then
+                echo
+                echo '_The diff is truncated; the job summary has the rest._'
+              fi
+            } > comment.md
           fi
           delimiter="EOF_$(openssl rand -hex 8)"
           {
@@ -87,19 +99,27 @@ jobs:
 
       - name: Generate Token
         uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
-        if: ${{ github.event.pull_request.head.repo.full_name == github.repository && steps.diff.outputs.diff != '' }}
+        if: ${{ github.event.pull_request.head.repo.full_name == github.repository }}
         id: app-token
         with:
           app-id: ${{ secrets.APP_ID }}
           private-key: ${{ secrets.APP_PRIVATE_KEY }}
 
       - name: Add Comment
-        if: ${{ steps.app-token.outputs.token != '' }}
+        if: ${{ steps.app-token.outputs.token != '' && steps.diff.outputs.diff != '' }}
         uses: marocchino/sticky-pull-request-comment@5770ad5eb8f42dd2c4f34da00c94c5381e49af88 # v3.0.5
         with:
           GITHUB_TOKEN: ${{ steps.app-token.outputs.token }}
           header: ${{ github.event.pull_request.number }}/kubernetes/flate
           message: ${{ steps.diff.outputs.diff }}
+
+      - name: Delete Stale Comment
+        if: ${{ steps.app-token.outputs.token != '' && steps.diff.outputs.diff == '' }}
+        uses: marocchino/sticky-pull-request-comment@5770ad5eb8f42dd2c4f34da00c94c5381e49af88 # v3.0.5
+        with:
+          GITHUB_TOKEN: ${{ steps.app-token.outputs.token }}
+          header: ${{ github.event.pull_request.number }}/kubernetes/flate
+          delete: true
 
   flate-success:
     if: ${{ !cancelled() }}
