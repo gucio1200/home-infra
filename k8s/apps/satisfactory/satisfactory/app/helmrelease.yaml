@@ -22,7 +22,6 @@ spec:
     defaultPodOptions:
       nodeSelector:
         topology.kubernetes.io/zone: w
-      automountServiceAccountToken: false
       securityContext:
         runAsUser: 1000
         runAsGroup: 1000
@@ -119,6 +118,3 @@ spec:
           main:
             syncthing:
               - path: /var/syncthing/config
-
-    serviceAccount:
-      create: false
