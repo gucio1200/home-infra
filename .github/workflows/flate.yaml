@@ -112,6 +112,7 @@ jobs:
         with:
           app-id: ${{ secrets.APP_ID }}
           private-key: ${{ secrets.APP_PRIVATE_KEY }}
+          permission-pull-requests: write
 
       - name: Add Comment
         if: ${{ steps.app-token.outputs.token != '' && steps.diff.outputs.diff != '' }}
