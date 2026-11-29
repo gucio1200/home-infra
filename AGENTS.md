@@ -4,7 +4,7 @@ GitOps repo for a Talos Linux Kubernetes homelab. Flux reconciles `k8s/` from `m
 
 ## Layout
 
-- `k8s/flux/`: Flux entry point, synced by the FluxInstance in `k8s/apps/flux-system/flux-operator`, which also creates the `flux-system` GitRepository, the root Kustomization and the controllers; `apps.yaml` is the `apps` Kustomization for `k8s/apps` and patches SOPS decryption into every child Kustomization.
+- Flux entry point: the FluxInstance in `k8s/apps/flux-system/flux-operator` syncs `k8s/apps` and creates the controllers, the `flux-system` GitRepository and the root Kustomization, which patches SOPS decryption into every child Kustomization.
 - `k8s/apps/<namespace>/kustomization.yaml`: lists `namespace.yaml` and each `<app>/ks.yaml`.
 - `k8s/apps/<namespace>/<app>/ks.yaml`: Flux Kustomization in `flux-system` with `targetNamespace: <namespace>`, `path: ./k8s/apps/<namespace>/<app>/app` and `sourceRef` ExternalArtifact `<namespace>-<app>`, which the `apps` ArtifactGenerator in `k8s/apps/flux-system` builds from the app directory and `k8s/components`, so an app reconciles only when its own files change.
 - `k8s/apps/<namespace>/<app>/app/`: `kustomization.yaml`, `helmrelease.yaml`, `ocirepository.yaml`, `externalsecret.yaml`, extra files in `resources/`.
