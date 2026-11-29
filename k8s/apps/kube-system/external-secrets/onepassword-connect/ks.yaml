@@ -20,6 +20,9 @@ spec:
       kind: HelmRelease
       name: onepassword-connect
       namespace: kube-system
+    - apiVersion: external-secrets.io/v1
+      kind: ClusterSecretStore
+      name: onepassword-connect
   healthCheckExprs:
     - apiVersion: external-secrets.io/v1
       kind: ClusterSecretStore
