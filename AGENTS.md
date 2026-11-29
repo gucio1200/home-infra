@@ -4,12 +4,12 @@ GitOps repo for a Talos Linux Kubernetes homelab. Flux reconciles `k8s/` from `m
 
 ## Layout
 
-- `k8s/flux/`: Flux entry point. `config/` defines the `flux-system` GitRepository and root Kustomization; the controllers come from the FluxInstance in `k8s/apps/flux-system/flux-operator`; `sources/` holds legacy HelmRepositories; `apps.yaml` is the `apps` Kustomization for `k8s/apps` and patches SOPS decryption into every child Kustomization.
+- `k8s/flux/`: Flux entry point, synced by the FluxInstance in `k8s/apps/flux-system/flux-operator`, which also creates the `flux-system` GitRepository, the root Kustomization and the controllers; `sources/` holds legacy HelmRepositories; `apps.yaml` is the `apps` Kustomization for `k8s/apps` and patches SOPS decryption into every child Kustomization.
 - `k8s/apps/<namespace>/kustomization.yaml`: lists `namespace.yaml` and each `<app>/ks.yaml`.
 - `k8s/apps/<namespace>/<app>/ks.yaml`: Flux Kustomization in `flux-system` with `targetNamespace: <namespace>` and `path: ./k8s/apps/<namespace>/<app>/app`.
 - `k8s/apps/<namespace>/<app>/app/`: `kustomization.yaml`, `helmrelease.yaml`, `ocirepository.yaml`, `externalsecret.yaml`, extra files in `resources/`.
 - `k8s/components/`: Kustomize Components (`volsync`, `dragonfly`, `keda/*`, `mcp-auth`).
-- `k8s/bootstrap/`: Talos config for talhelper (`talos/talconfig.yaml`; generated `clusterconfig/` is gitignored), Flux bootstrap secrets and `helmfile.yaml`, which installs the base charts and Flux on a new cluster with the chart, version and values read from each app's `ocirepository.yaml` and `values.yaml`.
+- `k8s/bootstrap/`: Talos config for talhelper (`talos/talconfig.yaml`; generated `clusterconfig/` is gitignored), the SOPS age key secret and `helmfile.yaml`, which installs the base charts and Flux on a new cluster with the chart, version and values read from each app's `ocirepository.yaml` and `values.yaml`.
 - `k8s/tools/`: one-off maintenance manifests and scripts; Flux does not apply them.
 - `.github/`: Renovate config (`renovate.json5`, `renovate/*.json5`) and the flux-local CI workflow.
 
