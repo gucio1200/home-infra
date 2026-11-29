@@ -4,7 +4,7 @@ GitOps repo for a Talos Linux Kubernetes homelab. Flux reconciles `k8s/` from `m
 
 ## Layout
 
-- Flux entry point: the FluxInstance in `k8s/apps/flux-system/flux-operator` syncs `k8s/apps` and creates the controllers, the `flux-system` GitRepository and the root Kustomization; the root has `deletionPolicy: Orphan`, so deleting it keeps the apps. Roll back a change of the sync path by turning off `prune` on the root first, never by a plain revert.
+- Flux entry point: the FluxInstance in `k8s/apps/flux-system/flux-operator` syncs `k8s/apps` and creates the controllers, the `flux-system` GitRepository and the root Kustomization, which prunes and has no Orphan policy, so deleting it deletes every app. Roll back a change of the sync path by turning off `prune` on the root first, never by a plain revert.
 - `k8s/apps/<namespace>/kustomization.yaml`: lists `namespace.yaml` and each `<app>/ks.yaml`; kube-system and networking also apply a few app directories directly.
 - `k8s/apps/<namespace>/<app>/ks.yaml`: Flux Kustomization in `flux-system` with `targetNamespace: <namespace>`, `path: ./k8s/apps/<namespace>/<app>/app` and `sourceRef` ExternalArtifact `<namespace>-<app>`, which the `apps` ArtifactGenerator in `k8s/apps/flux-system` builds from the app directory and `k8s/components`, so an app reconciles only when its directory or `k8s/components` changes; flux-operator and flux-instance read the GitRepository directly.
 - `k8s/apps/<namespace>/<app>/app/`: `kustomization.yaml`, `helmrelease.yaml`, `ocirepository.yaml`, `externalsecret.yaml`, extra files in `resources/`.

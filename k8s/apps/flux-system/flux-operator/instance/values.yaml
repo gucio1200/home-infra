@@ -29,9 +29,6 @@ instance:
           - op: add
             path: /spec/wait
             value: false
-          - op: add
-            path: /spec/deletionPolicy
-            value: Orphan
         target:
           kind: Kustomization
           name: flux-system
