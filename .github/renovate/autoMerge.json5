@@ -7,15 +7,15 @@
       automerge: true,
       automergeType: "branch",
       matchUpdateTypes: ["digest"],
-      matchPackagePrefixes: ["ghcr.io/onedr0p", "ghcr.io/bjw-s"],
+      matchPackageNames: ["ghcr.io/onedr0p{/,}**", "ghcr.io/bjw-s{/,}**"],
       ignoreTests: true,
     },
     {
       description: "Auto merge KPS minors and patches",
-      matchDatasources: ["helm"],
+      matchDatasources: ["docker"],
       automerge: true,
       matchUpdateTypes: ["minor", "patch"],
-      matchPackageNames: ["kube-prometheus-stack"],
+      matchPackageNames: ["ghcr.io/prometheus-community/charts/kube-prometheus-stack"],
       ignoreTests: false,
     },
     {
