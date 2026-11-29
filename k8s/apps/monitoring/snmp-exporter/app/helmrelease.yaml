@@ -27,8 +27,6 @@ spec:
         defaultMode: 420
     serviceMonitor:
       enabled: false
-    selfMonitor:
-      enabled: false
   postRenderers:
     - kustomize:
         patches:
