@@ -36,7 +36,5 @@ Feel free to open a [Github issue](https://github.com/budimanjojo/home-cluster/i
 
 ## :memo:&nbsp; After bootstrap
 
-1. Install the base charts and Flux: `helmfile --file k8s/bootstrap/helmfile.yaml sync` (CRDs, cilium, coredns, kubelet-csr-approver, spegel, flux-operator, flux-instance)
-2. Create the Flux deploy key secret: `sops -d k8s/bootstrap/flux/github-deploy-key.sops.yaml | kubectl apply -f -`
-3. Create the SOPS secret: `sops -d k8s/bootstrap/flux/age-key.sops.yaml | kubectl apply -f -`
-4. Apply the Flux sync configuration: `kubectl apply --server-side -k k8s/flux/config`
+1. Install the base charts and Flux: `helmfile --file k8s/bootstrap/helmfile.yaml sync` (CRDs, cilium, coredns, kubelet-csr-approver, spegel, flux-operator, flux-instance); the FluxInstance then syncs `k8s/flux` from GitHub
+2. Create the SOPS secret: `sops -d k8s/bootstrap/flux/age-key.sops.yaml | kubectl apply -f -`
