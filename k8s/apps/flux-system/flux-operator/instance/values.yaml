@@ -30,12 +30,6 @@ instance:
             path: /spec/wait
             value: false
           - op: add
-            path: /spec/decryption
-            value:
-              provider: sops
-              secretRef:
-                name: sops-age
-          - op: add
             path: /spec/patches
             value:
               - patch: |-
