@@ -11,19 +11,19 @@
     "github>gucio1200/home-infra//.github/renovate/grafanaDashboards.json5",
   ],
   "flux": {
-    "fileMatch": ["(k8s|lb)/.+\\.ya?ml$"]
+    "managerFilePatterns": ["/(k8s|lb)/.+\\.ya?ml$/"]
   },
   "helm-values": {
-    "fileMatch": ["(k8s|lb)/.+\\.ya?ml$"]
+    "managerFilePatterns": ["/(k8s|lb)/.+\\.ya?ml$/"]
   },
   "kubernetes": {
-    "fileMatch": ["(k8s|lb)/.+\\.ya?ml$"]
+    "managerFilePatterns": ["/(k8s|lb)/.+\\.ya?ml$/"]
   },
   "customManagers": [
     {
       "customType": "regex",
       "description": "Flux Operator manifests artifact pinned in the FluxInstance values",
-      "fileMatch": ["(^|/)k8s/apps/flux-system/flux-operator/instance/values\\.yaml$"],
+      "managerFilePatterns": ["/(^|/)k8s/apps/flux-system/flux-operator/instance/values\\.yaml$/"],
       "matchStrings": ["artifact: \"?oci://(?<depName>ghcr\\.io/controlplaneio-fluxcd/flux-operator-manifests):(?<currentValue>v\\d+\\.\\d+\\.\\d+)\"?"],
       "datasourceTemplate": "docker"
     }
