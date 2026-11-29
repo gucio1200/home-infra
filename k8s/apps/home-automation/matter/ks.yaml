@@ -15,8 +15,8 @@ spec:
   path: "./k8s/apps/home-automation/matter/app"
   prune: true
   sourceRef:
-    kind: GitRepository
-    name: flux-system
+    kind: ExternalArtifact
+    name: home-automation-matter
   wait: false
   dependsOn:
     - name: cluster-apps-multus

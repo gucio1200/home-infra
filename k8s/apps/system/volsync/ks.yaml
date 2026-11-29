@@ -13,8 +13,8 @@ spec:
   path: ./k8s/apps/system/volsync/app
   prune: true
   sourceRef:
-    kind: GitRepository
-    name: flux-system
+    kind: ExternalArtifact
+    name: system-volsync
   interval: 10m
   retryInterval: 1m
   targetNamespace: system
@@ -38,7 +38,7 @@ spec:
   path: "./k8s/apps/system/volsync/maintenance"
   prune: true
   sourceRef:
-    kind: GitRepository
-    name: flux-system
+    kind: ExternalArtifact
+    name: system-volsync
   targetNamespace: system
   timeout: 5m

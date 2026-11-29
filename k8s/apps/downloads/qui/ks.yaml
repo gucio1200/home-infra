@@ -22,7 +22,7 @@ spec:
       VOLSYNC_CLAIM: *appname
   prune: true
   sourceRef:
-    kind: GitRepository
-    name: flux-system
+    kind: ExternalArtifact
+    name: downloads-qui
   timeout: 5m
   wait: false

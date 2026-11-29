@@ -20,7 +20,7 @@ spec:
       APP: kanidm
   prune: true
   sourceRef:
-    kind: GitRepository
-    name: flux-system
+    kind: ExternalArtifact
+    name: security-kanidm
   targetNamespace: security
   timeout: 5m

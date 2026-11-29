@@ -13,8 +13,8 @@ spec:
   path: "./k8s/apps/home-automation/go2rtc/app"
   prune: true
   sourceRef:
-    kind: GitRepository
-    name: flux-system
+    kind: ExternalArtifact
+    name: home-automation-go2rtc
   wait: false
   postBuild:
     substitute:

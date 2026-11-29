@@ -13,9 +13,8 @@ spec:
   path: "./k8s/apps/networking/external-dns/mikrotik"
   prune: true
   sourceRef:
-    kind: GitRepository
-    name: flux-system
-    namespace: flux-system
+    kind: ExternalArtifact
+    name: networking-external-dns
   targetNamespace: networking
   timeout: 5m
   wait: false
@@ -35,9 +34,8 @@ spec:
   path: "./k8s/apps/networking/external-dns/cloudflare"
   prune: true
   sourceRef:
-    kind: GitRepository
-    name: flux-system
-    namespace: flux-system
+    kind: ExternalArtifact
+    name: networking-external-dns
   targetNamespace: networking
   timeout: 5m
   wait: false

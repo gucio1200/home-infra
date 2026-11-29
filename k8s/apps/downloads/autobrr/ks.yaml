@@ -17,8 +17,8 @@ spec:
   path: "./k8s/apps/downloads/autobrr/app"
   prune: true
   sourceRef:
-    kind: GitRepository
-    name: flux-system
+    kind: ExternalArtifact
+    name: downloads-autobrr
   wait: false
   dependsOn:
     - name: onepassword-connect

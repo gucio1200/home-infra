@@ -8,8 +8,8 @@ spec:
   path: ./k8s/apps/cert-manager/trust-manager/app
   prune: true
   sourceRef:
-    kind: GitRepository
-    name: flux-system
+    kind: ExternalArtifact
+    name: cert-manager-trust-manager
   interval: 10m
   retryInterval: 1m
   timeout: 5m

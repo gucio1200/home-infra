@@ -13,8 +13,8 @@ spec:
   path: ./k8s/apps/monitoring/smartctl-exporter/app
   prune: true
   sourceRef:
-    kind: GitRepository
-    name: flux-system
+    kind: ExternalArtifact
+    name: monitoring-smartctl-exporter
   wait: false
   interval: 30m
   retryInterval: 1m

@@ -18,9 +18,8 @@ spec:
       APP: mcp-grafana
   prune: true
   sourceRef:
-    kind: GitRepository
-    name: flux-system
-    namespace: flux-system
+    kind: ExternalArtifact
+    name: monitoring-mcp-grafana
   wait: false
   retryInterval: 1m
   timeout: 5m

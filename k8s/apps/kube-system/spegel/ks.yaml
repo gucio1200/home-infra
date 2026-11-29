@@ -12,8 +12,8 @@ spec:
   path: ./k8s/apps/kube-system/spegel/app
   prune: true
   sourceRef:
-    kind: GitRepository
-    name: flux-system
+    kind: ExternalArtifact
+    name: kube-system-spegel
   wait: false
   interval: 30m
   retryInterval: 1m

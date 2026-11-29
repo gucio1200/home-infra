@@ -15,8 +15,8 @@ spec:
   path: "./k8s/apps/home-automation/zigbee/app"
   prune: true
   sourceRef:
-    kind: GitRepository
-    name: flux-system
+    kind: ExternalArtifact
+    name: home-automation-zigbee
   wait: false
   dependsOn:
     - name: cluster-apps-rook-ceph-cluster

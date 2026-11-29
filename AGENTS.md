@@ -6,7 +6,7 @@ GitOps repo for a Talos Linux Kubernetes homelab. Flux reconciles `k8s/` from `m
 
 - `k8s/flux/`: Flux entry point, synced by the FluxInstance in `k8s/apps/flux-system/flux-operator`, which also creates the `flux-system` GitRepository, the root Kustomization and the controllers; `sources/` holds legacy HelmRepositories; `apps.yaml` is the `apps` Kustomization for `k8s/apps` and patches SOPS decryption into every child Kustomization.
 - `k8s/apps/<namespace>/kustomization.yaml`: lists `namespace.yaml` and each `<app>/ks.yaml`.
-- `k8s/apps/<namespace>/<app>/ks.yaml`: Flux Kustomization in `flux-system` with `targetNamespace: <namespace>` and `path: ./k8s/apps/<namespace>/<app>/app`.
+- `k8s/apps/<namespace>/<app>/ks.yaml`: Flux Kustomization in `flux-system` with `targetNamespace: <namespace>`, `path: ./k8s/apps/<namespace>/<app>/app` and `sourceRef` ExternalArtifact `<namespace>-<app>`, which the `apps` ArtifactGenerator in `k8s/apps/flux-system` builds from the app directory and `k8s/components`, so an app reconciles only when its own files change.
 - `k8s/apps/<namespace>/<app>/app/`: `kustomization.yaml`, `helmrelease.yaml`, `ocirepository.yaml`, `externalsecret.yaml`, extra files in `resources/`.
 - `k8s/components/`: Kustomize Components (`volsync`, `dragonfly`, `keda/*`, `mcp-auth`).
 - `k8s/bootstrap/`: Talos config for talhelper (`talos/talconfig.yaml`; generated `clusterconfig/` is gitignored), the SOPS age key secret and `helmfile.yaml`, which installs the base charts and Flux on a new cluster with the chart, version and values read from each app's `ocirepository.yaml` and `values.yaml`.

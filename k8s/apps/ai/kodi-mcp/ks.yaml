@@ -14,9 +14,8 @@ spec:
   path: ./k8s/apps/ai/kodi-mcp/app
   prune: true
   sourceRef:
-    kind: GitRepository
-    name: flux-system
-    namespace: flux-system
+    kind: ExternalArtifact
+    name: ai-kodi-mcp
   targetNamespace: ai
   timeout: 5m
   wait: false

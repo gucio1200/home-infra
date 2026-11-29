@@ -21,8 +21,8 @@ spec:
   prune: true
   wait: false
   sourceRef:
-    kind: GitRepository
-    name: flux-system
+    kind: ExternalArtifact
+    name: home-automation-frigate
   postBuild:
     substitute:
       APP: *appname

@@ -9,8 +9,8 @@ spec:
   path: "./k8s/apps/monitoring/loki/app"
   prune: true
   sourceRef:
-    kind: GitRepository
-    name: flux-system
+    kind: ExternalArtifact
+    name: monitoring-loki
   wait: true
   retryInterval: 1m
   timeout: 5m

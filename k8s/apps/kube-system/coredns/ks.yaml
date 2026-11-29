@@ -15,7 +15,6 @@ spec:
   path: "./k8s/apps/kube-system/coredns/app"
   prune: false # Never delete this
   sourceRef:
-    kind: GitRepository
-    name: flux-system
-    namespace: flux-system
+    kind: ExternalArtifact
+    name: kube-system-coredns
   wait: false

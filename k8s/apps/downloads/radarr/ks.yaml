@@ -18,8 +18,8 @@ spec:
   path: "./k8s/apps/downloads/radarr/app"
   prune: true
   sourceRef:
-    kind: GitRepository
-    name: flux-system
+    kind: ExternalArtifact
+    name: downloads-radarr
   wait: false
   dependsOn:
     - name: cluster-apps-rook-ceph-cluster

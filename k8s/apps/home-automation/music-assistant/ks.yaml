@@ -16,8 +16,8 @@ spec:
   path: "./k8s/apps/home-automation/music-assistant/app"
   prune: true
   sourceRef:
-    kind: GitRepository
-    name: flux-system
+    kind: ExternalArtifact
+    name: home-automation-music-assistant
   wait: false
   dependsOn:
     - name: cluster-apps-multus

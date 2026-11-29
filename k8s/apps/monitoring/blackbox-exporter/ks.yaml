@@ -13,8 +13,8 @@ spec:
   path: "./k8s/apps/monitoring/blackbox-exporter/app"
   prune: true
   sourceRef:
-    kind: GitRepository
-    name: flux-system
+    kind: ExternalArtifact
+    name: monitoring-blackbox-exporter
   targetNamespace: monitoring
   timeout: 5m
   wait: false

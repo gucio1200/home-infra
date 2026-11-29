@@ -15,8 +15,8 @@ spec:
   path: "./k8s/apps/monitoring/unpoller/app"
   prune: true
   sourceRef:
-    kind: GitRepository
-    name: flux-system
+    kind: ExternalArtifact
+    name: monitoring-unpoller
   wait: false
   dependsOn:
     - name: onepassword-connect

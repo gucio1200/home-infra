@@ -7,8 +7,8 @@ metadata:
 spec:
   path: "./k8s/apps/kube-system/intel-device-plugins/operator"
   sourceRef:
-    kind: GitRepository
-    name: flux-system
+    kind: ExternalArtifact
+    name: kube-system-intel-device-plugins
   interval: 10m
   prune: true
   retryInterval: 1m
@@ -26,9 +26,8 @@ metadata:
 spec:
   path: "./k8s/apps/kube-system/intel-device-plugins/gpu"
   sourceRef:
-    kind: GitRepository
-    name: flux-system
-    namespace: flux-system
+    kind: ExternalArtifact
+    name: kube-system-intel-device-plugins
   interval: 10m
   prune: true
   wait: true

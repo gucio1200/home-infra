@@ -18,8 +18,7 @@ spec:
   path: "./k8s/apps/kube-system/external-secrets/external-secrets/app"
   prune: true
   sourceRef:
-    kind: GitRepository
-    name: flux-system
-    namespace: flux-system
+    kind: ExternalArtifact
+    name: kube-system-external-secrets
   targetNamespace: kube-system
   timeout: 5m

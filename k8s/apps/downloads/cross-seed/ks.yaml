@@ -18,8 +18,8 @@ spec:
   path: "./k8s/apps/downloads/cross-seed/app"
   prune: true
   sourceRef:
-    kind: GitRepository
-    name: flux-system
+    kind: ExternalArtifact
+    name: downloads-cross-seed
   wait: false
   dependsOn:
     - name: onepassword-connect

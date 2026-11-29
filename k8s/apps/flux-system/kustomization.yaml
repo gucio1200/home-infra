@@ -5,6 +5,7 @@ kind: Kustomization
 resources:
   # Pre Flux-Kustomizations
   - ./namespace.yaml
+  - ./artifactgenerator.yaml
   # Flux-Kustomizations
   - ./addons/ks.yaml
   - ./flux-operator/ks.yaml
