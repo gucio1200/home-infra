@@ -28,21 +28,27 @@ spec:
   config:
     parameters:
       idle_in_transaction_session_timeout: 60s
+      synchronous_commit: "on"
+      shared_buffers: 1GB
+      wal_compression: lz4
+      checkpoint_timeout: 15min
+      shared_preload_libraries: pg_stat_statements
   patroni:
     dynamicConfiguration:
       synchronous_mode: true
-      postgresql:
-        synchronous_commit: "on"
   instances:
     - name: postgres
       # A second instance lets Patroni fail over within seconds instead of the recorder losing the database
       replicas: 2
+      resources:
+        requests:
+          memory: 2Gi
       dataVolumeClaimSpec:
         accessModes:
           - ReadWriteOnce
         resources:
           requests:
-            storage: 15Gi
+            storage: 30Gi
       affinity:
         podAntiAffinity:
           preferredDuringSchedulingIgnoredDuringExecution:
