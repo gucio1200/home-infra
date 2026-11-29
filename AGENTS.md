@@ -4,7 +4,7 @@ GitOps repo for a Talos Linux Kubernetes homelab. Flux reconciles `k8s/` from `m
 
 ## Layout
 
-- `k8s/flux/`: Flux entry point, synced by the FluxInstance in `k8s/apps/flux-system/flux-operator`, which also creates the `flux-system` GitRepository, the root Kustomization and the controllers; `sources/` holds legacy HelmRepositories; `apps.yaml` is the `apps` Kustomization for `k8s/apps` and patches SOPS decryption into every child Kustomization.
+- `k8s/flux/`: Flux entry point, synced by the FluxInstance in `k8s/apps/flux-system/flux-operator`, which also creates the `flux-system` GitRepository, the root Kustomization and the controllers; `apps.yaml` is the `apps` Kustomization for `k8s/apps` and patches SOPS decryption into every child Kustomization.
 - `k8s/apps/<namespace>/kustomization.yaml`: lists `namespace.yaml` and each `<app>/ks.yaml`.
 - `k8s/apps/<namespace>/<app>/ks.yaml`: Flux Kustomization in `flux-system` with `targetNamespace: <namespace>` and `path: ./k8s/apps/<namespace>/<app>/app`.
 - `k8s/apps/<namespace>/<app>/app/`: `kustomization.yaml`, `helmrelease.yaml`, `ocirepository.yaml`, `externalsecret.yaml`, extra files in `resources/`.
@@ -16,7 +16,7 @@ GitOps repo for a Talos Linux Kubernetes homelab. Flux reconciles `k8s/` from `m
 ## Conventions
 
 - New app: copy the shape of an existing one (e.g. `k8s/apps/ai/kodi-mcp`), add `./<app>/ks.yaml` to the namespace `kustomization.yaml` and every new file to `app/kustomization.yaml`.
-- Charts: HelmRelease `chartRef` to a per-app `OCIRepository`, mostly `oci://ghcr.io/bjw-s-labs/helm/app-template`. Add a HelmRepository to `k8s/flux/sources/` only when a chart has no OCI artifact.
+- Charts: HelmRelease `chartRef` to a per-app `OCIRepository`, mostly `oci://ghcr.io/bjw-s-labs/helm/app-template`. Only when a chart has no OCI artifact, add a HelmRepository next to its HelmRelease, as `k8s/apps/database/crunchy-postgres-operator/userinit-controller` does.
 - Images: pin as `tag@sha256:<digest>`; Renovate bumps them. For versions Renovate cannot detect, add a `# renovate: datasource=... depName=...` annotation.
 - Secrets: `ExternalSecret` from the `onepassword-connect` ClusterSecretStore. Never commit plain secrets. SOPS (`*.sops.yaml`, age) is only for bootstrap.
 - Components: attach through `spec.components` in `ks.yaml` and parametrise with `postBuild.substitute` (`APP`, `VOLSYNC_CLAIM`, `VOLSYNC_CAPACITY`, ...). Never point `spec.path` at a Component directory. Before adding `postBuild.substitute`, check the app's manifests contain no literal `${`.
