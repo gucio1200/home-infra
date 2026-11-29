@@ -21,6 +21,7 @@ spec:
           - source-controller
           - kustomize-controller
           - notification-controller
+          - source-watcher
   podMetricsEndpoints:
     - port: http-prom
       relabelings:
