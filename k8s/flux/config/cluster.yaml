@@ -39,4 +39,4 @@ spec:
     substituteFrom:
       - kind: ConfigMap
         name: cluster-settings
-        optional: false
+        optional: true
