@@ -1,5 +1,4 @@
 commonAnnotations:
-  fluxcd.controlplane.io/reconcile: disabled
   helm.sh/resource-policy: keep
 instance:
   distribution:
