@@ -6,10 +6,5 @@
       matchFileNames: ["**/k8s/**"],
       additionalBranchPrefix: "main-",
     },
-    {
-      description: "Separate PRs for nas cluster",
-      matchFileNames: ["**/lb/**"],
-      additionalBranchPrefix: "lb-",
-    },
   ],
 }

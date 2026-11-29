@@ -11,7 +11,7 @@ GitOps repo for a Talos Linux Kubernetes homelab. Flux reconciles `k8s/` from `m
 - `k8s/components/`: Kustomize Components (`volsync`, `dragonfly`, `keda/*`, `mcp-auth`).
 - `k8s/bootstrap/`: Talos config for talhelper (`talos/talconfig.yaml`; generated `clusterconfig/` is gitignored), the SOPS age key secret and `helmfile.yaml`, which installs the base charts and Flux on a new cluster with the chart, version and values read from each app's `ocirepository.yaml` and `values.yaml`.
 - `k8s/tools/`: one-off maintenance manifests and scripts; Flux does not apply them.
-- `.github/`: Renovate config (`renovate.json5`, `renovate/*.json5`) and the flate CI workflow (`flate test`, plus the rendered diff as a PR comment).
+- `.github/`: Renovate repo config (`renovate.json5`, `renovate/*.json5`), the self-hosted global config the Renovate workflow passes (`renovate-global.json5`, global-only options) and the flate CI workflow (`flate test`, plus the rendered diff as a PR comment).
 
 ## Conventions
 

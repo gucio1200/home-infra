@@ -24,7 +24,7 @@ jobs:
     name: Renovate
     uses: gucio1200/gh-workflows/.github/workflows/run-renovate.yaml@main
     with:
-      configurationFile: ".github/renovate.json5"
+      configurationFile: ".github/renovate-global.json5"
       dryRun: ${{ inputs.dryRun || 'false' }}
       renovateLogLevel: ${{ inputs.logLevel || 'debug' }}
     secrets:
