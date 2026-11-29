@@ -9,10 +9,13 @@ helmDefaults:
 repositories:
   - name: prometheus-community
     url: https://prometheus-community.github.io/helm-charts
-  - name: postfinance
-    url: https://postfinance.github.io/kubelet-csr-approver
-  - name: cilium
-    url: https://helm.cilium.io
+
+templates:
+  default:
+    chart: '{{ (fromYaml (tpl (readFile "templates/release.yaml.gotmpl") .)).chart }}'
+    version: '{{ (fromYaml (tpl (readFile "templates/release.yaml.gotmpl") .)).version }}'
+    values:
+      - templates/values.yaml.gotmpl
 
 releases:
   - name: prometheus-operator-crds
@@ -24,39 +27,33 @@ releases:
   - name: cilium
     namespace: kube-system
     atomic: true
-    chart: cilium/cilium
-    version: 1.20.5
-    values:
-      - ../apps/kube-system/cilium/app/values.yaml
+    inherit:
+      - template: default
     needs:
       - monitoring/prometheus-operator-crds
 
   - name: coredns
     namespace: kube-system
     atomic: true
-    chart: oci://ghcr.io/coredns/charts/coredns
-    version: 1.50.8
-    values:
-      - ../apps/kube-system/coredns/app/values.yaml
+    inherit:
+      - template: default
     needs:
       - kube-system/cilium
 
   - name: kubelet-csr-approver
     namespace: kube-system
-    chart: postfinance/kubelet-csr-approver
-    version: 1.2.16
-    values:
-      - ../apps/kube-system/kubelet-csr-approver/values.yaml
+    labels:
+      path: kubelet-csr-approver
+    inherit:
+      - template: default
     needs:
       - kube-system/coredns
       - monitoring/prometheus-operator-crds
 
   - name: spegel
     namespace: kube-system
-    chart: oci://ghcr.io/spegel-org/helm-charts/spegel
-    version: 0.8.2
-    values:
-      - ../apps/kube-system/spegel/app/values.yaml
+    inherit:
+      - template: default
     needs:
       - kube-system/cilium
       - kube-system/kubelet-csr-approver
@@ -64,19 +61,17 @@ releases:
 
   - name: flux-operator
     namespace: flux-system
-    chart: oci://ghcr.io/controlplaneio-fluxcd/charts/flux-operator
-    version: 0.64.0
-    values:
-      - ../apps/flux-system/flux-operator/app/values.yaml
+    inherit:
+      - template: default
     needs:
       - monitoring/prometheus-operator-crds
       - kube-system/spegel
 
   - name: flux-instance
     namespace: flux-system
-    chart: oci://ghcr.io/controlplaneio-fluxcd/charts/flux-instance
-    version: 0.64.0
-    values:
-      - ../apps/flux-system/flux-operator/instance/values.yaml
+    labels:
+      path: flux-operator/instance
+    inherit:
+      - template: default
     needs:
       - flux-system/flux-operator
