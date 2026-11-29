@@ -11,4 +11,11 @@ spec:
   interval: 30m
   values:
     operator:
+      gc:
+        gomemlimit: 160MiB
       replicaCount: 1
+      resources:
+        requests:
+          memory: 160Mi
+        limits:
+          memory: 256Mi
