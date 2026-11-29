@@ -26,9 +26,6 @@ instance:
           - op: add
             path: /spec/interval
             value: 5m
-          - op: add
-            path: /spec/wait
-            value: false
         target:
           kind: Kustomization
           name: flux-system
@@ -100,13 +97,3 @@ instance:
         target:
           kind: Deployment
           name: helm-controller
-      - patch: |
-          - op: add
-            path: /rules/-
-            value:
-              apiGroups: ["infra.contrib.fluxcd.io"]
-              resources: ["*"]
-              verbs: ["*"]
-        target:
-          kind: ClusterRole
-          name: crd-controller-flux-system
