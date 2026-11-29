@@ -6,15 +6,9 @@ metadata:
   namespace: kube-system
 spec:
   interval: 10m
-  chart:
-    spec:
-      chart: metrics-server
-      version: 3.14.0
-      sourceRef:
-        kind: HelmRepository
-        name: metrics-server
-        namespace: flux-system
-      interval: 10m
+  chartRef:
+    kind: OCIRepository
+    name: metrics-server
   maxHistory: 3
   install:
     createNamespace: true
