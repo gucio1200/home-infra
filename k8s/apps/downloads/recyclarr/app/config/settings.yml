@@ -1,0 +1,4 @@
+---
+server:
+  schedule:
+    cron: "@daily"
