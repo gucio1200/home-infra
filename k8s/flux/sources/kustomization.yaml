@@ -32,7 +32,6 @@ resources:
   - openldap.yaml
   - minio.yaml
   - pihole.yaml
-  - postfinance.yaml
   - lwolf-charts.yaml
   - node-feature-discovery.yaml
   - csi-driver-nfs.yaml
@@ -52,7 +51,6 @@ resources:
   - wireguard-operator.yaml
   - traefik.yaml
   - linkerd.yaml
-  - spegel.yaml
   - 98jan.yaml
   - fluent-bit.yaml
   - bjw-s-oci.yaml
