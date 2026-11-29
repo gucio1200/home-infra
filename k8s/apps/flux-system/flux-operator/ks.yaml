@@ -13,6 +13,30 @@ spec:
   timeout: 10m
   path: ./k8s/apps/flux-system/flux-operator/app
   prune: true
+  deletionPolicy: Orphan
+  sourceRef:
+    kind: GitRepository
+    name: flux-system
+    namespace: flux-system
+  wait: true
+---
+apiVersion: kustomize.toolkit.fluxcd.io/v1
+kind: Kustomization
+metadata:
+  name: &appname flux-instance
+  namespace: flux-system
+spec:
+  targetNamespace: flux-system
+  commonMetadata:
+    labels:
+      app.kubernetes.io/name: *appname
+  dependsOn:
+    - name: flux-operator
+  interval: 1h
+  timeout: 15m
+  path: ./k8s/apps/flux-system/flux-operator/instance
+  prune: true
+  deletionPolicy: Orphan
   sourceRef:
     kind: GitRepository
     name: flux-system
