@@ -19,12 +19,28 @@
   "kubernetes": {
     "fileMatch": ["(k8s|lb)/.+\\.ya?ml$"]
   },
+  "customManagers": [
+    {
+      "customType": "regex",
+      "description": "Flux Operator manifests artifact pinned in the FluxInstance values",
+      "fileMatch": ["(^|/)k8s/apps/flux-system/flux-operator/instance/values\\.yaml$"],
+      "matchStrings": ["artifact: \"?oci://(?<depName>ghcr\\.io/controlplaneio-fluxcd/flux-operator-manifests):(?<currentValue>v\\d+\\.\\d+\\.\\d+)\"?"],
+      "datasourceTemplate": "docker"
+    }
+  ],
   "packageRules": [
     {
       "description": "Hold LiteLLM releases for 3 days",
       "matchDatasources": ["docker"],
       "matchPackageNames": ["docker.io/litellm/litellm-non_root", "litellm/litellm-non_root"],
       "minimumReleaseAge": "3 days",
+      "internalChecksFilter": "strict"
+    },
+    {
+      "description": "Hold Flux distribution releases for 1 day so the Flux Operator release that ships them is out",
+      "matchDatasources": ["github-releases"],
+      "matchPackageNames": ["controlplaneio-fluxcd/distribution"],
+      "minimumReleaseAge": "1 day",
       "internalChecksFilter": "strict"
     },
     {

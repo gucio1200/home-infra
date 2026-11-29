@@ -1,0 +1,108 @@
+commonAnnotations:
+  fluxcd.controlplane.io/reconcile: disabled
+  helm.sh/resource-policy: keep
+instance:
+  distribution:
+    # renovate: depName=controlplaneio-fluxcd/distribution datasource=github-releases extractVersion=^v(?<version>.*)$
+    version: "2.10.1"
+    artifact: oci://ghcr.io/controlplaneio-fluxcd/flux-operator-manifests:v0.64.0
+  components:
+    - source-controller
+    - kustomize-controller
+    - helm-controller
+    - notification-controller
+    - image-reflector-controller
+    - image-automation-controller
+    - source-watcher
+  cluster:
+    networkPolicy: false
+  kustomize:
+    patches:
+      - patch: |
+          apiVersion: apps/v1
+          kind: Deployment
+          metadata:
+            name: not-used
+          spec:
+            template:
+              spec:
+                containers:
+                  - name: manager
+                    resources:
+                      requests:
+                        memory: 512Mi
+                      limits:
+                        cpu: 2000m
+                        memory: 2Gi
+        target:
+          kind: Deployment
+          name: (kustomize-controller|helm-controller|source-controller)
+      - patch: |
+          apiVersion: apps/v1
+          kind: Deployment
+          metadata:
+            name: not-used
+          spec:
+            replicas: 0
+        target:
+          kind: Deployment
+          name: (image-reflector-controller|image-automation-controller)
+      - patch: |
+          - op: add
+            path: /spec/template/spec/containers/0/args/-
+            value: --concurrent=12
+          - op: add
+            path: /spec/template/spec/containers/0/args/-
+            value: --requeue-dependency=5s
+          - op: add
+            path: /spec/template/spec/containers/0/args/-
+            value: --kube-api-qps=500
+          - op: add
+            path: /spec/template/spec/containers/0/args/-
+            value: --kube-api-burst=1000
+        target:
+          kind: Deployment
+          name: (kustomize-controller|helm-controller|source-controller)
+      - patch: |
+          - op: replace
+            path: /spec/template/spec/volumes/0
+            value:
+              name: temp
+              emptyDir:
+                medium: Memory
+        target:
+          kind: Deployment
+          name: kustomize-controller
+      - patch: |
+          - op: add
+            path: /spec/template/spec/containers/0/args/-
+            value: --feature-gates=DetectDrift=true,CorrectDrift=false,DefaultToRetryOnFailure=true,CancelHealthCheckOnNewRevision=true
+          - op: add
+            path: /spec/template/spec/containers/0/args/-
+            value: --log-level=debug
+        target:
+          kind: Deployment
+          name: helm-controller
+      - patch: |
+          - op: add
+            path: /spec/template/spec/containers/0/args/-
+            value: --feature-gates=OOMWatch=true
+          - op: add
+            path: /spec/template/spec/containers/0/args/-
+            value: --oom-watch-memory-threshold=95
+          - op: add
+            path: /spec/template/spec/containers/0/args/-
+            value: --oom-watch-interval=500ms
+        target:
+          kind: Deployment
+          name: helm-controller
+      - patch: |
+          - op: add
+            path: /rules/-
+            value:
+              apiGroups: ["infra.contrib.fluxcd.io"]
+              resources: ["*"]
+              verbs: ["*"]
+        target:
+          kind: ClusterRole
+          name: crd-controller-flux-system
