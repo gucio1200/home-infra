@@ -18,19 +18,10 @@ instance:
     name: flux-system
     url: https://github.com/gucio1200/home-infra
     ref: refs/heads/main
-    path: k8s/flux
+    path: k8s/apps
     interval: 1m
   kustomize:
     patches:
-      - patch: |
-          - op: add
-            path: /spec/ignore
-            value: |
-              /*
-              !/k8s
-        target:
-          kind: GitRepository
-          name: flux-system
       - patch: |
           - op: add
             path: /spec/interval
@@ -39,11 +30,8 @@ instance:
             path: /spec/wait
             value: false
           - op: add
-            path: /spec/decryption
-            value:
-              provider: sops
-              secretRef:
-                name: sops-age
+            path: /spec/deletionPolicy
+            value: Orphan
         target:
           kind: Kustomization
           name: flux-system
