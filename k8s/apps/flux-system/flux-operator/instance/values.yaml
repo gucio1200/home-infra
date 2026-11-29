@@ -12,8 +12,40 @@ instance:
     - notification-controller
   cluster:
     networkPolicy: false
+  sync:
+    kind: GitRepository
+    name: flux-system
+    url: https://github.com/gucio1200/home-infra
+    ref: refs/heads/main
+    path: k8s/flux
+    interval: 1m
   kustomize:
     patches:
+      - patch: |
+          - op: add
+            path: /spec/ignore
+            value: |
+              /*
+              !/k8s
+        target:
+          kind: GitRepository
+          name: flux-system
+      - patch: |
+          - op: add
+            path: /spec/interval
+            value: 5m
+          - op: add
+            path: /spec/wait
+            value: false
+          - op: add
+            path: /spec/decryption
+            value:
+              provider: sops
+              secretRef:
+                name: sops-age
+        target:
+          kind: Kustomization
+          name: flux-system
       - patch: |
           apiVersion: apps/v1
           kind: Deployment
