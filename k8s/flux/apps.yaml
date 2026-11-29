@@ -5,6 +5,7 @@ metadata:
   name: apps
   namespace: flux-system
 spec:
+  deletionPolicy: Orphan
   interval: 5m0s
   path: ./k8s/apps
   prune: true
