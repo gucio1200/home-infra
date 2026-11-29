@@ -4,7 +4,7 @@ GitOps repo for a Talos Linux Kubernetes homelab. Flux reconciles `k8s/` from `m
 
 ## Layout
 
-- `k8s/flux/`: Flux entry point. `config/` installs Flux from the `flux-manifests` OCI artifact with controller patches and defines the `flux-system` GitRepository; `sources/` holds legacy HelmRepositories; `vars/` holds `cluster-settings`; `apps.yaml` is the `apps` Kustomization for `k8s/apps` and patches SOPS decryption into every child Kustomization.
+- `k8s/flux/`: Flux entry point. `config/` installs Flux from the `flux-manifests` OCI artifact with controller patches and defines the `flux-system` GitRepository; `sources/` holds legacy HelmRepositories; `apps.yaml` is the `apps` Kustomization for `k8s/apps` and patches SOPS decryption into every child Kustomization.
 - `k8s/apps/<namespace>/kustomization.yaml`: lists `namespace.yaml` and each `<app>/ks.yaml`.
 - `k8s/apps/<namespace>/<app>/ks.yaml`: Flux Kustomization in `flux-system` with `targetNamespace: <namespace>` and `path: ./k8s/apps/<namespace>/<app>/app`.
 - `k8s/apps/<namespace>/<app>/app/`: `kustomization.yaml`, `helmrelease.yaml`, `ocirepository.yaml`, `externalsecret.yaml`, extra files in `resources/`.
