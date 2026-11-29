@@ -28,7 +28,7 @@ GitOps repo for a Talos Linux Kubernetes homelab. Flux reconciles `k8s/` from `m
 
 - One directory: `kustomize build <dir> --load-restrictor=LoadRestrictionsNone`.
 - Whole repo, as CI does: `flate test`.
-- Rendered diff against `main`, as in the PR comment: `flate diff --path-orig <main checkout>`; `--base` currently fails on this repo with a redispatch error.
+- Rendered diff against `main`, as in the PR comment: `flate diff --path-orig <main checkout>`; flate fails with a redispatch error when only files outside `k8s/` differ, so CI skips the diff then.
 - Against the live cluster: build the manifests and diff them with the flux MCP `diff_kubernetes_manifest`.
 
 ## Cluster access

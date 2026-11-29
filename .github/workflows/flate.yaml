@@ -72,11 +72,13 @@ jobs:
 
       - name: Run flate diff
         id: diff
-        working-directory: pull
         env:
           MISE_GITHUB_TOKEN: ${{ github.token }}
         run: |
-          mise exec "aqua:home-operations/flate@${FLATE_VERSION}" -- flate diff --path-orig ../base -o github > "${RUNNER_TEMP}/diff.txt"
+          : > "${RUNNER_TEMP}/diff.txt"
+          if ! diff -rq base/k8s pull/k8s > /dev/null; then
+            (cd pull && mise exec "aqua:home-operations/flate@${FLATE_VERSION}" -- flate diff --path-orig ../base -o github) > "${RUNNER_TEMP}/diff.txt"
+          fi
           : > "${RUNNER_TEMP}/comment.md"
           if [ -s "${RUNNER_TEMP}/diff.txt" ]; then
             {
