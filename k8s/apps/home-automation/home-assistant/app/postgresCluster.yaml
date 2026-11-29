@@ -41,6 +41,7 @@ spec:
       replicas: 2
       resources:
         requests:
+          cpu: 500m
           memory: 2Gi
       dataVolumeClaimSpec:
         accessModes:
