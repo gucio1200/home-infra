@@ -13,7 +13,6 @@ spec:
   timeout: 10m
   path: ./k8s/apps/flux-system/flux-operator/app
   prune: true
-  deletionPolicy: Orphan
   sourceRef:
     kind: GitRepository
     name: flux-system
@@ -36,7 +35,6 @@ spec:
   timeout: 15m
   path: ./k8s/apps/flux-system/flux-operator/instance
   prune: true
-  deletionPolicy: Orphan
   sourceRef:
     kind: GitRepository
     name: flux-system
