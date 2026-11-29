@@ -3,5 +3,6 @@ reporting:
   interval: 30s
 serviceMonitor:
   create: true
+  interval: 30s
 web:
   enabled: false
