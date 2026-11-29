@@ -4,6 +4,7 @@ helmDefaults:
   cleanupOnFail: true
   wait: true
   waitForJobs: true
+  forceConflicts: true
 
 repositories:
   - name: prometheus-community
@@ -58,5 +59,24 @@ releases:
       - ../apps/kube-system/spegel/app/values.yaml
     needs:
       - kube-system/cilium
-      - system-controllers/kubelet-csr-approver
+      - kube-system/kubelet-csr-approver
       - monitoring/prometheus-operator-crds
+
+  - name: flux-operator
+    namespace: flux-system
+    chart: oci://ghcr.io/controlplaneio-fluxcd/charts/flux-operator
+    version: 0.64.0
+    values:
+      - ../apps/flux-system/flux-operator/app/values.yaml
+    needs:
+      - monitoring/prometheus-operator-crds
+      - kube-system/spegel
+
+  - name: flux-instance
+    namespace: flux-system
+    chart: oci://ghcr.io/controlplaneio-fluxcd/charts/flux-instance
+    version: 0.64.0
+    values:
+      - ../apps/flux-system/flux-operator/instance/values.yaml
+    needs:
+      - flux-system/flux-operator
