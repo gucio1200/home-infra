@@ -11,6 +11,15 @@
       ignoreTests: true,
     },
     {
+      description: "Auto merge bjw-s-labs charts and images except majors",
+      matchDatasources: ["docker"],
+      automerge: true,
+      automergeType: "pr",
+      matchUpdateTypes: ["minor", "patch", "digest"],
+      matchPackageNames: ["ghcr.io/bjw-s-labs/**"],
+      ignoreTests: false,
+    },
+    {
       description: "Auto merge KPS minors and patches",
       matchDatasources: ["docker"],
       automerge: true,
