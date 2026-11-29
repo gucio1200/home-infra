@@ -16,6 +16,8 @@ metadata:
   name: flux
   namespace: flux-system
 spec:
+  suspend: true
+  deletionPolicy: Orphan
   interval: 10m
   path: ./
   prune: true

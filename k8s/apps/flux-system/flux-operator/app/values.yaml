@@ -1,0 +1,5 @@
+priorityClassName: system-cluster-critical
+serviceMonitor:
+  create: true
+web:
+  enabled: false
