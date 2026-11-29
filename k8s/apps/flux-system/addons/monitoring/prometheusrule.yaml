@@ -17,6 +17,14 @@ spec:
           for: 15m
           labels:
             severity: critical
+        - alert: FluxOperatorAbsent
+          annotations:
+            summary: Flux Operator is down or has disappeared from Prometheus target discovery.
+          expr: |
+            absent(up{job="flux-operator"} == 1)
+          for: 15m
+          labels:
+            severity: critical
         - alert: FluxReconciliationFailure
           annotations:
             summary: >-

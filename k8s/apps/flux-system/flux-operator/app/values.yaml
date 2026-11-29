@@ -1,4 +1,6 @@
 priorityClassName: system-cluster-critical
+reporting:
+  interval: 30s
 serviceMonitor:
   create: true
 web:
