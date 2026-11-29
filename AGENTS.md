@@ -9,7 +9,7 @@ GitOps repo for a Talos Linux Kubernetes homelab. Flux reconciles `k8s/` from `m
 - `k8s/apps/<namespace>/<app>/ks.yaml`: Flux Kustomization in `flux-system` with `targetNamespace: <namespace>` and `path: ./k8s/apps/<namespace>/<app>/app`.
 - `k8s/apps/<namespace>/<app>/app/`: `kustomization.yaml`, `helmrelease.yaml`, `ocirepository.yaml`, `externalsecret.yaml`, extra files in `resources/`.
 - `k8s/components/`: Kustomize Components (`volsync`, `dragonfly`, `keda/*`, `mcp-auth`).
-- `k8s/bootstrap/`: Talos config for talhelper (`talos/talconfig.yaml`; generated `clusterconfig/` is gitignored), Flux bootstrap secrets and `helmfile.yaml`, which installs the base charts and Flux on a new cluster.
+- `k8s/bootstrap/`: Talos config for talhelper (`talos/talconfig.yaml`; generated `clusterconfig/` is gitignored), Flux bootstrap secrets and `helmfile.yaml`, which installs the base charts and Flux on a new cluster with the chart, version and values read from each app's `ocirepository.yaml` and `values.yaml`.
 - `k8s/tools/`: one-off maintenance manifests and scripts; Flux does not apply them.
 - `.github/`: Renovate config (`renovate.json5`, `renovate/*.json5`) and the flux-local CI workflow.
 

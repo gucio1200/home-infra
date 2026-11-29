@@ -1,0 +1,2 @@
+{{- $path := .Release.Labels | get "path" (printf "%s/app" .Release.Name) -}}
+{{ readFile (printf "../../apps/%s/%s/values.yaml" .Release.Namespace $path) }}

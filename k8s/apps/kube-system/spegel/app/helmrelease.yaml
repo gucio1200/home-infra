@@ -6,14 +6,9 @@ metadata:
   namespace: kube-system
 spec:
   interval: 30m
-  chart:
-    spec:
-      chart: spegel
-      version: 0.8.2
-      sourceRef:
-        kind: HelmRepository
-        name: spegel
-        namespace: flux-system
+  chartRef:
+    kind: OCIRepository
+    name: spegel
   install:
     remediation:
       retries: -1
