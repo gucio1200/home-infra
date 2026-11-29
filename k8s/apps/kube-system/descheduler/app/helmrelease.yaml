@@ -6,15 +6,9 @@ metadata:
   namespace: kube-system
 spec:
   interval: 10m
-  chart:
-    spec:
-      chart: descheduler
-      version: 0.37.0
-      sourceRef:
-        kind: HelmRepository
-        name: descheduler
-        namespace: flux-system
-      interval: 10m
+  chartRef:
+    kind: OCIRepository
+    name: descheduler
   valuesFrom:
     - kind: ConfigMap
       name: descheduler-values

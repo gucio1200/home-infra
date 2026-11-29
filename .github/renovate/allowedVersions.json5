@@ -17,8 +17,8 @@
       allowedVersions: "<999",
     },
     {
-      matchDatasources: ["helm"],
-      matchPackageNames: ["intel-device-plugins-gpu", "intel-device-plugins-operator"],
+      matchDatasources: ["docker"],
+      matchPackageNames: ["ghcr.io/intel/helm-charts/intel-device-plugins-gpu", "ghcr.io/intel/helm-charts/intel-device-plugins-operator"],
       allowedVersions: "!/^0\\.37\\.2$/",
     },
     {

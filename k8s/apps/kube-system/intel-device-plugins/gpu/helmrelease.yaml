@@ -6,15 +6,9 @@ metadata:
   namespace: kube-system
 spec:
   interval: 10m
-  chart:
-    spec:
-      chart: intel-device-plugins-gpu
-      version: 0.37.1
-      interval: 10m
-      sourceRef:
-        kind: HelmRepository
-        name: intel
-        namespace: flux-system
+  chartRef:
+    kind: OCIRepository
+    name: intel-device-plugins-gpu
   values:
     name: intel-gpu-plugin
     sharedDevNum: 3
