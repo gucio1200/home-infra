@@ -27,7 +27,6 @@ spec:
         - --type=immediate
   config:
     parameters:
-      idle_in_transaction_session_timeout: 60s
       synchronous_commit: "on"
       shared_buffers: 1GB
       wal_compression: lz4

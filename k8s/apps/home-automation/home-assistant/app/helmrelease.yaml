@@ -54,6 +54,7 @@ spec:
               tag: 2026.11.3
             env:
               VENV_FOLDER: /venv
+              PGTARGETSESSIONATTRS: read-write
               SECRET_RECORDER_DB_URL:
                 valueFrom:
                   secretKeyRef:
