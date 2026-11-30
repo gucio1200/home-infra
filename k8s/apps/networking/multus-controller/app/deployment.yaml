@@ -7,8 +7,6 @@ metadata:
   namespace: networking
   labels:
     app: multus-controller
-  annotations:
-    kustomize.toolkit.fluxcd.io/prune: disabled
 
 ---
 # 2. RBAC: Cluster-wide permissions (Nodes & Pods)
@@ -16,8 +14,6 @@ apiVersion: rbac.authorization.k8s.io/v1
 kind: ClusterRole
 metadata:
   name: multus-controller-runner
-  annotations:
-    kustomize.toolkit.fluxcd.io/prune: disabled
 rules:
   - apiGroups: [""]
     resources: ["nodes"]
@@ -35,8 +31,6 @@ apiVersion: rbac.authorization.k8s.io/v1
 kind: ClusterRoleBinding
 metadata:
   name: multus-controller-runner-binding
-  annotations:
-    kustomize.toolkit.fluxcd.io/prune: disabled
 subjects:
   - kind: ServiceAccount
     name: multus-controller
@@ -53,8 +47,6 @@ kind: Role
 metadata:
   name: multus-controller-leader-election
   namespace: networking
-  annotations:
-    kustomize.toolkit.fluxcd.io/prune: disabled
 rules:
   - apiGroups: ["coordination.k8s.io"]
     resources: ["leases"]
@@ -66,8 +58,6 @@ kind: RoleBinding
 metadata:
   name: multus-controller-leader-election-binding
   namespace: networking
-  annotations:
-    kustomize.toolkit.fluxcd.io/prune: disabled
 subjects:
   - kind: ServiceAccount
     name: multus-controller
@@ -86,8 +76,6 @@ metadata:
   namespace: networking
   labels:
     app: multus-controller
-  annotations:
-    kustomize.toolkit.fluxcd.io/prune: disabled
 spec:
   replicas: 3
   selector:
@@ -179,8 +167,6 @@ metadata:
   namespace: networking
   labels:
     app: multus-controller
-  annotations:
-    kustomize.toolkit.fluxcd.io/prune: disabled
 spec:
   selector:
     app: multus-controller
