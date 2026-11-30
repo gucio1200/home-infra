@@ -4,6 +4,8 @@ kind: OCIRepository
 metadata:
   name: reloader
   namespace: kube-system
+  annotations:
+    kustomize.toolkit.fluxcd.io/prune: disabled
 spec:
   interval: 10m
   layerSelector:
