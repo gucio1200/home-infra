@@ -42,8 +42,6 @@ releases:
 
   - name: kubelet-csr-approver
     namespace: kube-system
-    labels:
-      path: kubelet-csr-approver
     inherit:
       - template: default
     needs:
