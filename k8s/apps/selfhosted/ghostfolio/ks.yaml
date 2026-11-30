@@ -14,9 +14,6 @@ spec:
     - name: crunchy-postgres-operator-secretstore
   path: ./k8s/apps/selfhosted/ghostfolio/app
   prune: true
-  postBuild:
-    substitute:
-      APP: *app
   sourceRef:
     kind: ExternalArtifact
     name: selfhosted-ghostfolio

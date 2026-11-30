@@ -20,6 +20,3 @@ spec:
   timeout: 5m
   dependsOn:
     - name: cluster-apps-rook-ceph-cluster
-  postBuild:
-    substitute:
-      APP: immich

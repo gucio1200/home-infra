@@ -7,11 +7,6 @@ metadata:
 spec:
   dependsOn:
     - name: cluster-apps-rook-ceph
-  healthChecks:
-    - apiVersion: helm.toolkit.fluxcd.io/v2
-      kind: HelmRelease
-      name: ceph-csi-drivers
-      namespace: rook-ceph
   interval: 1h
   retryInterval: 2m
   path: ./k8s/apps/rook-ceph/ceph-csi-drivers/app
