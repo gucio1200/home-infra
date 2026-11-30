@@ -13,7 +13,6 @@ spec:
     name: reloader
   maxHistory: 3
   install:
-    createNamespace: true
     remediation:
       retries: 3
   upgrade:
