@@ -4,6 +4,8 @@ kind: HelmRelease
 metadata:
   name: kubelet-csr-approver
   namespace: kube-system
+  annotations:
+    kustomize.toolkit.fluxcd.io/prune: disabled
 spec:
   interval: 10m
   chartRef:
