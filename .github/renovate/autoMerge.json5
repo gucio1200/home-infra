@@ -23,6 +23,7 @@
       description: "Auto merge KPS minors and patches",
       matchDatasources: ["docker"],
       automerge: true,
+      automergeType: "pr",
       matchUpdateTypes: ["minor", "patch"],
       matchPackageNames: ["ghcr.io/prometheus-community/charts/kube-prometheus-stack"],
       ignoreTests: false,
