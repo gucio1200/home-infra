@@ -16,6 +16,3 @@ spec:
     kind: ExternalArtifact
     name: home-automation-go2rtc
   wait: false
-  postBuild:
-    substitute:
-      APP: *appname
