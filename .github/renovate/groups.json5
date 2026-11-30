@@ -20,14 +20,9 @@
       separateMinorPatch: true,
     },
     {
-      description: "Cilium image and chart",
+      description: "Cilium chart",
       groupName: "cilium",
-      matchPackageNames: [
-        "quay.io/cilium/cilium",
-        "quay.io/cilium/operator-generic",
-        "quay.io/cilium/charts/cilium",
-        "cilium",
-      ],
+      matchPackageNames: ["quay.io/cilium/charts/cilium"],
       matchDatasources: ["helm", "docker"],
       group: {
         commitMessageTopic: "{{{groupName}}} group",
