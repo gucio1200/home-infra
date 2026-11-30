@@ -10,9 +10,6 @@ configMapGenerator:
   - name: kubelet-csr-approver-helm-values
     files:
       - values.yaml=./values.yaml
-    options:
-      annotations:
-        kustomize.toolkit.fluxcd.io/prune: disabled
 
 configurations:
   - kustomizeconfig.yaml
