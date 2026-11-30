@@ -17,8 +17,3 @@ spec:
       enabled: true
     webhook:
       create: true
-      serviceMonitor:
-        enabled: true
-    certController:
-      serviceMonitor:
-        enabled: true
