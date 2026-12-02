@@ -39,3 +39,6 @@ spec:
           value: "1"
         - name: PARTIALRELEVANCY
           value: "true"
+      resources:
+        requests:
+          memory: 3Gi
