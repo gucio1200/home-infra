@@ -1,0 +1,41 @@
+---
+apiVersion: toolhive.stacklok.dev/v1beta1
+kind: MCPServer
+metadata:
+  name: kubescape
+spec:
+  image: quay.io/kubescape/kubescape-cli:v4.0.21@sha256:d10c4ead8317bba10834e42cbbb40d1939c55359846eafc95d0bc2cb1ca7fb2e
+  transport: stdio
+  proxyMode: streamable-http
+  proxyPort: 8080
+  args:
+    - mcpserver
+    - --workspace
+    - /workspace
+  env:
+    - name: HOME
+      value: /tmp
+  groupRef:
+    name: mcp-tools
+  serviceAccount: kubescape-mcp
+  resources:
+    requests:
+      cpu: 50m
+      memory: 256Mi
+    limits:
+      memory: 2Gi
+  podTemplateSpec:
+    spec:
+      containers:
+        - name: mcp
+          volumeMounts:
+            - name: tmp
+              mountPath: /tmp
+            - name: workspace
+              mountPath: /workspace
+              readOnly: true
+      volumes:
+        - name: tmp
+          emptyDir: {}
+        - name: workspace
+          emptyDir: {}
