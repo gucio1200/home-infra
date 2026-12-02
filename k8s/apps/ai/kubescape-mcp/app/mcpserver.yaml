@@ -12,6 +12,8 @@ spec:
     - mcpserver
     - --workspace
     - /workspace
+    - --logger
+    - error
   env:
     - name: HOME
       value: /tmp
@@ -20,14 +22,25 @@ spec:
   serviceAccount: kubescape-mcp
   resources:
     requests:
-      cpu: 50m
-      memory: 256Mi
+      cpu: 10m
+      memory: 32Mi
     limits:
-      memory: 2Gi
+      memory: 256Mi
+  resourceOverrides:
+    proxyDeployment:
+      env:
+        - name: TOOLHIVE_PROXY_REQUEST_TIMEOUT
+          value: 180s
   podTemplateSpec:
     spec:
       containers:
         - name: mcp
+          resources:
+            requests:
+              cpu: 50m
+              memory: 256Mi
+            limits:
+              memory: 2Gi
           volumeMounts:
             - name: tmp
               mountPath: /tmp

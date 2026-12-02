@@ -12,6 +12,10 @@ spec:
       conflictResolution: prefix
       conflictResolutionConfig:
         prefixFormat: "{workload}_"
+    operational:
+      timeouts:
+        perWorkload:
+          kubescape: 180s
   embeddingServerRef:
     name: mcp-tools-embedding
   incomingAuth:

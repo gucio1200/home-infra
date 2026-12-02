@@ -54,9 +54,12 @@ rules:
   - apiGroups: ["storage.k8s.io"]
     resources: ["csistoragecapacities", "storageclasses"]
     verbs: ["get", "list", "watch"]
-  - apiGroups: ["hostdata.kubescape.cloud", "kubescape.io", "spdx.softwarecomposition.kubescape.io"]
-    resources: ["*"]
-    verbs: ["get", "list", "watch"]
+  - apiGroups: ["kubescape.io"]
+    resources: ["servicesscanresults"]
+    verbs: ["get", "list"]
+  - apiGroups: ["spdx.softwarecomposition.kubescape.io"]
+    resources: ["containerprofiles", "sbomsyfts", "vulnerabilitymanifests", "workloadconfigurationscans", "workloadconfigurationscansummaries"]
+    verbs: ["get", "list"]
 ---
 apiVersion: rbac.authorization.k8s.io/v1
 kind: ClusterRoleBinding
