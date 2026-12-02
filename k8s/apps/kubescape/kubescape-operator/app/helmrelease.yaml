@@ -29,7 +29,6 @@ spec:
       httpDetection: disable
       networkEventsStreaming: disable
       nodeProfileService: disable
-      nodeScan: disable
     configurations:
       priorityClass:
         enabled: false
