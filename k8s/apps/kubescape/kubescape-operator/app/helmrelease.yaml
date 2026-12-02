@@ -24,13 +24,18 @@ spec:
       retries: 3
   values:
     clusterName: k8s
+    excludeNamespaces: kubescape,kube-public,kube-node-lease
     capabilities:
       admissionController: disable
-      httpDetection: disable
-      networkEventsStreaming: disable
-      nodeProfileService: disable
+      continuousScan: enable
     configurations:
       priorityClass:
         enabled: false
     global:
       enableClusterWideSecretAccess: false
+    kubevuln:
+      env:
+        - name: CA_MAX_VULN_SCAN_ROUTINES
+          value: "1"
+        - name: PARTIALRELEVANCY
+          value: "true"

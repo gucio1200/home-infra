@@ -17,5 +17,5 @@ spec:
     kind: ExternalArtifact
     name: kubescape-kubescape-operator
   targetNamespace: kubescape
-  timeout: 10m
+  timeout: 20m
   wait: true
