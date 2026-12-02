@@ -1,0 +1,51 @@
+---
+apiVersion: toolhive.stacklok.dev/v1beta1
+kind: MCPServer
+metadata:
+  name: github
+spec:
+  image: ghcr.io/github/github-mcp-server:v2.3.0@sha256:f8ee4dedc7d5c8cb32854ab91cc92a31c55a8a5510708cf8742e9f9427588ca6
+  transport: stdio
+  proxyMode: streamable-http
+  proxyPort: 8080
+  args:
+    - stdio
+  env:
+    - name: GITHUB_TOOLS
+      value: get_file_contents,create_branch,create_or_update_file,create_pull_request
+    - name: GITHUB_APP_PRIVATE_KEY_PATH
+      value: /etc/github-app/private-key.pem
+  secrets:
+    - name: kagent-github
+      key: app_id
+      targetEnvName: GITHUB_APP_ID
+    - name: kagent-github
+      key: installation_id
+      targetEnvName: GITHUB_APP_INSTALLATION_ID
+  resources:
+    requests:
+      cpu: 10m
+      memory: 32Mi
+    limits:
+      memory: 256Mi
+  podTemplateSpec:
+    spec:
+      containers:
+        - name: mcp
+          resources:
+            requests:
+              cpu: 10m
+              memory: 64Mi
+            limits:
+              memory: 256Mi
+          volumeMounts:
+            - name: github-app
+              mountPath: /etc/github-app
+              readOnly: true
+      volumes:
+        - name: github-app
+          secret:
+            secretName: kagent-github
+            items:
+              - key: private-key.pem
+                path: private-key.pem

@@ -1,0 +1,15 @@
+---
+apiVersion: litellm.home-operations.com/v1alpha1
+kind: LiteLLMVirtualKey
+metadata:
+  name: kagent
+spec:
+  proxyRef: litellm
+  proxyNamespace: ai
+  secretName: litellm-key-kagent
+  secretKey: key
+  keyAlias: kagent
+  models:
+    - claude-sonnet-5-5
+  maxBudget: "30"
+  budgetDuration: 30d

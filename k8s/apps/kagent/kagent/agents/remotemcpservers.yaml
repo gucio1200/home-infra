@@ -1,0 +1,10 @@
+---
+apiVersion: kagent.dev/v1alpha2
+kind: RemoteMCPServer
+metadata:
+  name: github
+spec:
+  description: The gucio1200/home-infra repository through a GitHub App
+  url: http://mcp-github-proxy.kagent.svc.cluster.local:8080/mcp
+  protocol: STREAMABLE_HTTP
+  timeout: 60s
