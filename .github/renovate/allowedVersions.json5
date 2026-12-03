@@ -16,5 +16,10 @@
       matchPackageNames: ["quay.io/ceph/ceph"],
       allowedVersions: "<21",
     },
+    {
+      matchDatasources: ["docker"],
+      matchPackageNames: ["ghcr.io/kagent-dev/kagent/helm/kagent", "ghcr.io/kagent-dev/kagent/helm/kagent-crds"],
+      allowedVersions: "<1.0.0",
+    },
   ],
 }
