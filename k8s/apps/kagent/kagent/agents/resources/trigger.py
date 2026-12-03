@@ -35,7 +35,7 @@ KINDS = {"deployment": "Deployment", "statefulset": "StatefulSet", "daemonset": 
 POD_SPEC = {"Deployment": ("spec", "template", "spec"), "StatefulSet": ("spec", "template", "spec"), "DaemonSet": ("spec", "template", "spec"), "Job": ("spec", "template", "spec"), "CronJob": ("spec", "jobTemplate", "spec", "template", "spec")}
 SUPPORTED = re.compile(r"^(readOnlyRootFilesystem: true|capabilities\.drop: \[.*[A-Z_].*\])$")
 TANGLE = re.compile(r"(?:^|[\s:,\[{-])[&*][\w.-]|<<\s*:")
-DOCUMENT_START = re.compile(r"^---(?:[ \t\r][^\n]*)?$", re.M)
+DOCUMENT_START = re.compile(r"^---(?:[ \t\r#][^\n]*)?$", re.M)
 SERIES = re.compile(r"-[0-9a-f]{32}$")
 CHART_REF = re.compile(r"^  chartRef:\s*\n(?:    [^\n]*\n)*?    name: [\"']?(\*?[\w.-]+)", re.M)
 PULL_URL = re.compile(rf"https://github\.com/{re.escape(REPOSITORY)}/pull/(\d+)")
@@ -425,7 +425,13 @@ def document_chunks(lines):
 
 
 def tangled(lines, paths, numbers, context):
-    return any(paths[number] and (paths[number] == context[:len(paths[number])] or paths[number][:len(context)] == context) and TANGLE.search(lines[number]) for number in numbers)
+    for number in numbers:
+        path = paths[number]
+        if path and TANGLE.search(lines[number]):
+            parent = path[:-1] if path[-1] == "?" else path
+            if parent == context[:len(parent)] or path[:len(context)] == context:
+                return True
+    return False
 
 
 def container_key(controller, container):
