@@ -5,6 +5,7 @@ resources:
   - ./namespace.yaml
   - ./flux-mcp/ks.yaml
   - ./kodi-mcp/ks.yaml
+  - ./kubescape-mcp/ks.yaml
   - ./kubesearch-mcp/ks.yaml
   - ./litellm/ks.yaml
   - ./litellm-operator/ks.yaml
