@@ -14,6 +14,7 @@ spec:
         prefixFormat: "{workload}_"
     operational:
       timeouts:
+        backendInit: 30s
         perWorkload:
           kubescape: 180s
   embeddingServerRef:
