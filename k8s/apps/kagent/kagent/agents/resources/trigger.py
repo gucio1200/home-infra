@@ -33,8 +33,9 @@ ITEM_LINE = re.compile(r"^\s*- [\"']?[A-Z_]+[\"']?\s*$")
 KEY_LINE = re.compile(r"""^( *)([\w./-]+|"[^"]*"|'[^']*')\s*:(?:\s+(.*))?$""")
 KINDS = {"deployment": "Deployment", "statefulset": "StatefulSet", "daemonset": "DaemonSet", "cronjob": "CronJob", "job": "Job"}
 POD_SPEC = {"Deployment": ("spec", "template", "spec"), "StatefulSet": ("spec", "template", "spec"), "DaemonSet": ("spec", "template", "spec"), "Job": ("spec", "template", "spec"), "CronJob": ("spec", "jobTemplate", "spec", "template", "spec")}
-SHAPES = {(), ("readOnlyRootFilesystem",), ("capabilities",), ("capabilities", "drop"), ("capabilities", "drop", "[]")}
-DOCUMENT_START = re.compile(r"^---\s*$")
+SUPPORTED = re.compile(r"^(readOnlyRootFilesystem: true|capabilities\.drop: \[.*[A-Z_].*\])$")
+TANGLE = re.compile(r"(?:^|[\s:,\[{-])[&*][\w.-]|<<\s*:")
+DOCUMENT_START = re.compile(r"^---(?:[ \t\r][^\n]*)?$", re.M)
 SERIES = re.compile(r"-[0-9a-f]{32}$")
 CHART_REF = re.compile(r"^  chartRef:\s*\n(?:    [^\n]*\n)*?    name: [\"']?(\*?[\w.-]+)", re.M)
 PULL_URL = re.compile(rf"https://github\.com/{re.escape(REPOSITORY)}/pull/(\d+)")
@@ -264,7 +265,7 @@ def cve_report(images, updates, skipped, partial):
 
 
 def documents(text):
-    return [document for document in re.split(r"^---\s*$", text, flags=re.M) if document.strip()]
+    return [document for document in DOCUMENT_START.split(text) if document.strip()]
 
 
 def named(document, kind):
@@ -423,6 +424,10 @@ def document_chunks(lines):
     return [chunk for chunk in chunks if any(lines[number].strip() for number in chunk)]
 
 
+def tangled(lines, paths, numbers, context):
+    return any(paths[number] and (paths[number] == context[:len(paths[number])] or paths[number][:len(context)] == context) and TANGLE.search(lines[number]) for number in numbers)
+
+
 def container_key(controller, container):
     containers = controller.get("containers")
     for key, values in (containers.items() if isinstance(containers, dict) else []):
@@ -467,11 +472,14 @@ class Repository:
                 if not self.app_template(directory, document):
                     return None
                 key, controller = match
+                lines = document.splitlines()
+                paths = line_paths(lines)
                 found = {}
                 for container in containers:
                     entry = container_key(controller, container)
-                    if entry:
-                        found[container] = ("spec", "values", "controllers", key, "containers", entry)
+                    location = ("spec", "values", "controllers", key, "containers", entry)
+                    if entry and not tangled(lines, paths, range(len(lines)), location + ("securityContext",)):
+                        found[container] = location
                 return (f"{directory}/helmrelease.yaml", found) if found else None
         for directory, files in self.in_namespace(namespace):
             app = directory.split("/")[3]
@@ -482,9 +490,13 @@ class Repository:
                     continue
                 for document in self.read(f"{directory}/{file}"):
                     if named(document, kind) == name:
-                        paths = [path for path in line_paths(document.splitlines()) if path]
+                        lines = document.splitlines()
+                        paths = line_paths(lines)
                         locations = {container: POD_SPEC[kind] + ("containers", f"[{container}]") for container in containers}
-                        found = {container: location for container, location in locations.items() if any(path[:len(location)] == location for path in paths)}
+                        found = {
+                            container: location for container, location in locations.items()
+                            if any(path and path[:len(location)] == location for path in paths) and not tangled(lines, paths, range(len(lines)), location + ("securityContext",))
+                        }
                         return (f"{directory}/{file}", found) if found else None
         return None
 
@@ -533,6 +545,7 @@ def drift_candidates(mcp, namespaces, branches):
             errors += 1
             continue
         settings = [f"{match.group(1)}: {match.group(2)}" for fix in fixes or [] if (match := SETTING.search(fix.get("YamlExpression", "")))]
+        settings = [setting for setting in settings if SUPPORTED.match(setting)]
         if settings:
             workloads.setdefault((namespace, kind, name, branch), []).append((container, settings))
     return workloads, listed, errors, partial
@@ -618,11 +631,23 @@ def drop_items(text):
     return {stripped[1:].strip().strip("\"'")} if ITEM_LINE.match(text) else set()
 
 
-def changed_lines(old, new):
+def diff_lines(old, new):
+    changed, kept = [], []
     for tag, start, end, new_start, new_end in difflib.SequenceMatcher(None, old, new, autojunk=False).get_opcodes():
-        if tag != "equal":
-            yield from (("-", index) for index in range(start, end))
-            yield from (("+", index) for index in range(new_start, new_end))
+        if tag == "equal":
+            kept += zip(range(start, end), range(new_start, new_end))
+        else:
+            changed += [("-", index) for index in range(start, end)] + [("+", index) for index in range(new_start, new_end)]
+    return changed, kept
+
+
+def allowed(settings):
+    keys = {setting.split(":", 1)[0] for setting in settings}
+    shapes = {()} | ({("readOnlyRootFilesystem",)} if "readOnlyRootFilesystem" in keys else set())
+    if "capabilities.drop" in keys:
+        shapes |= {("capabilities",), ("capabilities", "drop"), ("capabilities", "drop", "[]")}
+    items = {item for setting in settings if setting.startswith("capabilities.drop:") for item in re.findall(r"[A-Z_]+", setting.split(":", 1)[1])}
+    return shapes, items
 
 
 def scope(lines, kind, name, helm):
@@ -640,8 +665,8 @@ def drops(lines, paths, lines_in_scope, prefix):
 
 def pull_summary(pull, candidate):
     _, kind, name, path, _, containers = candidate
-    prefixes = [location + ("securityContext",) for _, location, _ in containers]
-    helm = prefixes[0][:2] == ("spec", "values")
+    rules = {location + ("securityContext",): allowed(settings) for _, location, settings in containers}
+    helm = next(iter(rules))[:2] == ("spec", "values")
     files = github(f"/repos/{REPOSITORY}/pulls/{pull['number']}/files?per_page=100")
     outside = [item["filename"] for item in files if item["filename"] != path]
     touched = len(outside) < len(files)
@@ -654,23 +679,36 @@ def pull_summary(pull, candidate):
             sides[sign] = (lines, line_paths(lines), scope(lines, kind, name, helm))
         if not sides["-"][2] or not sides["+"][2]:
             problems.append("nie znaleziono workloadu w pliku")
-        for sign, index in changed_lines(sides["-"][0], sides["+"][0]):
+        if any(tangled(*sides[sign], context) for sign in "-+" for context in rules):
+            problems.append("kotwica, alias lub << przy securityContext")
+        changed, kept = diff_lines(sides["-"][0], sides["+"][0])
+        moved = [sides["-"][0][old].strip() for old, new in kept if sides["-"][1][old] != sides["+"][1][new]]
+        if moved:
+            problems.append(f"zmieniona struktura YAML: {' | '.join(moved)[:200]}")
+        for sign, index in changed:
             lines, paths, lines_in_scope = sides[sign]
             text = lines[index]
             if not text.strip():
                 continue
             line_path = paths[index] if index in lines_in_scope else None
-            prefix = next((prefix for prefix in prefixes if line_path and line_path[:len(prefix)] == prefix), None)
+            prefix = next((context for context in rules if line_path and line_path[:len(context)] == context), None)
             relative = line_path[len(prefix):] if prefix else None
-            if relative in SHAPES and (ITEM_LINE if relative[-1:] == ("[]",) else ADDED_LINE if sign == "+" else REMOVED_LINE).match(text):
+            if prefix and relative in rules[prefix][0] and (ITEM_LINE if relative[-1:] == ("[]",) else ADDED_LINE if sign == "+" else REMOVED_LINE).match(text):
                 if sign == "-":
                     expected.append(text.strip())
             else:
                 (added if sign == "+" else removed).append(text.strip())
-        for prefix in prefixes:
-            old, new = (drops(*sides[sign], prefix) for sign in "-+")
+        for context, (_, listed) in rules.items():
+            old, new = (drops(*sides[sign], context) for sign in "-+")
             if old - new and "ALL" not in new:
                 problems.append(f"capabilities.drop traci {', '.join(sorted(old - new))}")
+            if new - old - listed:
+                problems.append(f"capabilities.drop dodaje {', '.join(sorted(new - old - listed))}")
+        lines, paths, lines_in_scope = sides["+"]
+        keys = [paths[number] for number in sorted(lines_in_scope) if paths[number] and paths[number][-1] not in ("[]", "?") and any(paths[number][:len(context)] == context for context in rules)]
+        duplicates = sorted({".".join(key[-2:]) for key in keys if keys.count(key) > 1})
+        if duplicates:
+            problems.append(f"zduplikowane klucze: {', '.join(duplicates)}")
     notes = [f"+{sum(item.get('additions', 0) for item in files)}/-{sum(item.get('deletions', 0) for item in files)}"]
     if outside:
         notes.append(f"UWAGA, pliki spoza kandydata: {', '.join(outside)[:200]}")
