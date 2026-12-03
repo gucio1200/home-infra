@@ -1,4 +1,5 @@
 import datetime
+import difflib
 import json
 import os
 import re
@@ -24,9 +25,16 @@ CANDIDATES = int(os.environ.get("HARDENING_CANDIDATES", "3"))
 USER_AGENT = "cve-remediator-trigger"
 SEVERITIES = ("Critical", "High")
 APP_TEMPLATE = "oci://ghcr.io/bjw-s-labs/helm/app-template"
-CVE_RESERVE, SCAN_RESERVE, AGENT_MINIMUM = 900, 600, 300
+CVE_RESERVE, SCAN_RESERVE, PICK_RESERVE, AGENT_MINIMUM = 900, 600, 360, 300
 SETTING = re.compile(r"\.securityContext\.([A-Za-z.]+) \|= (.+)$")
-EXPECTED_LINE = re.compile(r"^\s*(securityContext:|readOnlyRootFilesystem: true|capabilities:|drop:( \[[A-Z_\", ]*\])?|- \"?[A-Z_]+\"?)\s*$")
+ADDED_LINE = re.compile(r"^\s*(securityContext:|readOnlyRootFilesystem: true|capabilities:|drop:( \[[A-Z_\", ]*\])?)\s*$")
+REMOVED_LINE = re.compile(r"^\s*(securityContext: \{\}|readOnlyRootFilesystem: false|capabilities:( \{\})?|drop:( \[[A-Z_\", ]*\])?)\s*$")
+ITEM_LINE = re.compile(r"^\s*- [\"']?[A-Z_]+[\"']?\s*$")
+KEY_LINE = re.compile(r"""^( *)([\w./-]+|"[^"]*"|'[^']*')\s*:(?:\s+(.*))?$""")
+KINDS = {"deployment": "Deployment", "statefulset": "StatefulSet", "daemonset": "DaemonSet", "cronjob": "CronJob", "job": "Job"}
+POD_SPEC = {"Deployment": ("spec", "template", "spec"), "StatefulSet": ("spec", "template", "spec"), "DaemonSet": ("spec", "template", "spec"), "Job": ("spec", "template", "spec"), "CronJob": ("spec", "jobTemplate", "spec", "template", "spec")}
+SHAPES = {(), ("readOnlyRootFilesystem",), ("capabilities",), ("capabilities", "drop"), ("capabilities", "drop", "[]")}
+DOCUMENT_START = re.compile(r"^---\s*$")
 SERIES = re.compile(r"-[0-9a-f]{32}$")
 CHART_REF = re.compile(r"^  chartRef:\s*\n(?:    [^\n]*\n)*?    name: [\"']?(\*?[\w.-]+)", re.M)
 PULL_URL = re.compile(rf"https://github\.com/{re.escape(REPOSITORY)}/pull/(\d+)")
@@ -158,8 +166,8 @@ def github(path, accept="application/vnd.github+json"):
     return body if accept.endswith("raw+json") else json.loads(body)
 
 
-def raw(path):
-    return github(f"/repos/{REPOSITORY}/contents/{path}?ref=main", "application/vnd.github.raw+json")
+def raw(path, ref="main"):
+    return github(f"/repos/{REPOSITORY}/contents/{path}?ref={ref}", "application/vnd.github.raw+json")
 
 
 def renovate_updates():
@@ -272,6 +280,159 @@ def chart_name(document):
     return anchor.group(1) if anchor else None
 
 
+def mapping(text):
+    root, anchors = {}, {}
+    stack, skip = [(-1, root)], None
+    for line in text.splitlines():
+        stripped = line.strip()
+        if not stripped or stripped.startswith("#"):
+            continue
+        indent = len(line) - len(line.lstrip(" "))
+        if skip is not None:
+            if indent > skip:
+                continue
+            skip = None
+        while stack[-1][0] >= indent:
+            stack.pop()
+        match = KEY_LINE.match(line)
+        if not match:
+            if stripped.startswith("<<:"):
+                stack[-1][1]["<<"] = True
+            skip = indent
+            continue
+        key, value, anchor = match.group(2).strip("\"'"), (match.group(3) or "").strip(), None
+        if value.startswith("&"):
+            anchor, _, value = value[1:].partition(" ")
+            value = value.strip()
+        if not value or value.startswith("#"):
+            node = {}
+            stack[-1][1][key] = node
+            stack.append((indent, node))
+            continue
+        if value[0] in "|>":
+            resolved, skip = None, indent
+        elif value[0] == "*":
+            resolved = anchors.get(value[1:].split()[0])
+        elif value[0] in "\"'":
+            end = value.find(value[0], 1)
+            resolved = value[1:end] if end > 0 else None
+        elif value[0] in "{[":
+            resolved = None
+        else:
+            resolved = value.split(" #", 1)[0].strip()
+        if anchor:
+            anchors[anchor] = resolved
+        stack[-1][1][key] = resolved
+    return root
+
+
+def produced(document):
+    tree = mapping(document)
+    spec, metadata = tree.get("spec"), tree.get("metadata")
+    if not isinstance(spec, dict) or not isinstance(metadata, dict):
+        return {}
+    values, release = spec.get("values"), spec.get("releaseName") or metadata.get("name")
+    if not isinstance(values, dict) or not isinstance(values.get("controllers"), dict) or not isinstance(release, str):
+        return {}
+    options = values.get("global") if isinstance(values.get("global"), dict) else {}
+    full = options.get("fullnameOverride") or values.get("fullnameOverride")
+    if not full:
+        name = options.get("nameOverride") or release
+        full = release if name in release else f"{release}-{name}"
+    controllers = {key: controller for key, controller in values["controllers"].items() if isinstance(controller, dict) and str(controller.get("enabled", "true")).lower() not in ("false", "no", "off")}
+    always = str(options.get("alwaysAppendIdentifierToResourceName", "")).lower() == "true"
+    if "{{" in f"{release}{full}":
+        return {}
+    found = {}
+    for key, controller in controllers.items():
+        force, prefix, suffix = (controller.get(field) for field in ("forceRename", "prefix", "suffix"))
+        if "<<" in controller or "{{" in f"{force}{prefix}{suffix}":
+            return {}
+        if force:
+            resource = force
+        else:
+            resource = full[:63].rstrip("-")
+            if prefix and resource != prefix:
+                resource = f"{prefix}-{resource}"
+            if (len(controllers) > 1 or always) and not resource.endswith(f"-{key}") and resource != key:
+                resource = f"{resource}-{key}"
+            if suffix and not resource.endswith(f"-{suffix}"):
+                resource = f"{resource}-{suffix}"
+        kind = KINDS.get(str(controller.get("type") or "deployment").lower())
+        if kind:
+            found[(kind, resource.lower())] = (key, controller)
+    return found
+
+
+def line_paths(lines):
+    names = {}
+    for _ in range(2):
+        paths, stack, block = [], [], None
+        for number, line in enumerate(lines):
+            stripped, indent = line.strip(), len(line) - len(line.lstrip(" "))
+            if block is not None and stripped and indent <= block[0]:
+                block = None
+            if block is not None:
+                paths.append(block[1] if stripped else None)
+                continue
+            if DOCUMENT_START.match(line):
+                stack = []
+            if not stripped or stripped.startswith("#") or DOCUMENT_START.match(line):
+                paths.append(None)
+                continue
+            if stripped == "-" or stripped.startswith("- "):
+                while stack and (stack[-1][0] > indent or (stack[-1][0] == indent and stack[-1][2] is not None)):
+                    stack.pop()
+                stack.append((indent, f"[{names.get(number, '')}]", number))
+                rest = stripped[1:].lstrip()
+                indent += len(stripped) - len(rest)
+                match = KEY_LINE.match(f"{' ' * indent}{rest}")
+                if not match:
+                    paths.append(tuple(entry[1] for entry in stack))
+                    if rest[:1] in ("|", ">"):
+                        block = (stack[-1][0], paths[-1])
+                    continue
+            else:
+                while stack and stack[-1][0] >= indent:
+                    stack.pop()
+                match = KEY_LINE.match(line)
+                if not match:
+                    paths.append(tuple(entry[1] for entry in stack) + ("?",))
+                    continue
+            key, value = match.group(2).strip("\"'"), (match.group(3) or "").strip()
+            if value.startswith("&"):
+                value = value[1:].partition(" ")[2].strip()
+            if key == "name" and stack and stack[-1][2] is not None:
+                names.setdefault(stack[-1][2], value.split(" #", 1)[0].strip().strip("\"'"))
+            path = tuple(entry[1] for entry in stack) + (key,)
+            paths.append(path)
+            if not value or value.startswith("#"):
+                stack.append((indent, key, None))
+            elif value[0] in "|>":
+                block = (indent, path)
+    return paths
+
+
+def document_chunks(lines):
+    chunks = [[]]
+    for number, line in enumerate(lines):
+        if DOCUMENT_START.match(line):
+            chunks.append([])
+        else:
+            chunks[-1].append(number)
+    return [chunk for chunk in chunks if any(lines[number].strip() for number in chunk)]
+
+
+def container_key(controller, container):
+    containers = controller.get("containers")
+    for key, values in (containers.items() if isinstance(containers, dict) else []):
+        if isinstance(values, dict) and "<<" not in values:
+            override = values.get("nameOverride")
+            if (override or key) == container and "{{" not in str(override or ""):
+                return key
+    return None
+
+
 class Repository:
     def __init__(self):
         self.directories, self.cache = {}, {}
@@ -289,35 +450,47 @@ class Repository:
     def in_namespace(self, namespace):
         return [(directory, files) for directory, files in sorted(self.directories.items()) if directory.split("/")[2] == namespace]
 
-    def definition(self, namespace, kind, name):
-        releases = []
-        for directory, files in self.in_namespace(namespace):
-            if "helmrelease.yaml" in files:
-                for document in self.read(f"{directory}/helmrelease.yaml"):
-                    release = named(document, "HelmRelease")
-                    if release and (name == release or name.startswith(f"{release}-")):
-                        releases.append((release == name, len(release), directory, document))
-        if not any(exact for exact, _, _, _ in releases):
-            for directory, files in self.in_namespace(namespace):
-                app = directory.split("/")[3]
-                if "helmrelease.yaml" in files or not (name == app or name.startswith(f"{app}-")):
-                    continue
-                for file in sorted(files):
-                    if file.endswith(".yaml") and file != "kustomization.yaml" and any(named(document, kind) == name for document in self.read(f"{directory}/{file}")):
-                        return f"{directory}/{file}"
-        if not releases:
-            return None
-        _, _, directory, document = max(releases, key=lambda release: release[:2])
+    def app_template(self, directory, document):
         chart = chart_name(document)
-        if chart and "ocirepository.yaml" in self.directories[directory]:
-            for source in self.read(f"{directory}/ocirepository.yaml"):
-                if named(source, "OCIRepository") == chart and APP_TEMPLATE in source:
-                    return f"{directory}/helmrelease.yaml"
+        if not chart or "ocirepository.yaml" not in self.directories[directory]:
+            return False
+        return any(named(source, "OCIRepository") == chart and APP_TEMPLATE in source for source in self.read(f"{directory}/ocirepository.yaml"))
+
+    def definition(self, namespace, kind, name, containers):
+        for directory, files in self.in_namespace(namespace):
+            if "helmrelease.yaml" not in files:
+                continue
+            for document in self.read(f"{directory}/helmrelease.yaml"):
+                match = produced(document).get((kind, name))
+                if not match:
+                    continue
+                if not self.app_template(directory, document):
+                    return None
+                key, controller = match
+                found = {}
+                for container in containers:
+                    entry = container_key(controller, container)
+                    if entry:
+                        found[container] = ("spec", "values", "controllers", key, "containers", entry)
+                return (f"{directory}/helmrelease.yaml", found) if found else None
+        for directory, files in self.in_namespace(namespace):
+            app = directory.split("/")[3]
+            if "helmrelease.yaml" in files or not (name == app or name.startswith(f"{app}-")):
+                continue
+            for file in sorted(files):
+                if not file.endswith(".yaml") or file == "kustomization.yaml":
+                    continue
+                for document in self.read(f"{directory}/{file}"):
+                    if named(document, kind) == name:
+                        paths = [path for path in line_paths(document.splitlines()) if path]
+                        locations = {container: POD_SPEC[kind] + ("containers", f"[{container}]") for container in containers}
+                        found = {container: location for container, location in locations.items() if any(path[:len(location)] == location for path in paths)}
+                        return (f"{directory}/{file}", found) if found else None
         return None
 
 
 def existing_branches():
-    return {ref["ref"].removeprefix("refs/heads/") for ref in github(f"/repos/{REPOSITORY}/git/matching-refs/heads/hardening/")}
+    return {ref["ref"].removeprefix("refs/heads/"): (ref.get("object") or {}).get("sha") for ref in github(f"/repos/{REPOSITORY}/git/matching-refs/heads/hardening/")}
 
 
 def drift_candidates(mcp, namespaces, branches):
@@ -370,16 +543,18 @@ def pick(workloads, repository):
     start = datetime.date.today().toordinal() % len(keys) if keys else 0
     chosen, errors = [], 0
     for key in keys[start:] + keys[:start]:
-        if len(chosen) == CANDIDATES or remaining() < SCAN_RESERVE:
+        if len(chosen) == CANDIDATES or remaining() < PICK_RESERVE:
             break
         namespace, kind, name, branch = key
+        suggested = dict(workloads[key])
         try:
-            path = repository.definition(namespace, kind, name)
+            found = repository.definition(namespace, kind, name, sorted(suggested))
         except Exception:
             errors += 1
             continue
-        if path:
-            chosen.append((namespace, kind, name, path, branch, workloads[key]))
+        if found:
+            path, locations = found
+            chosen.append((namespace, kind, name, path, branch, [(container, locations[container], suggested[container]) for container in sorted(locations)]))
     return chosen, errors
 
 
@@ -387,7 +562,9 @@ def agent_message(candidates):
     lines = ["Workloads to harden, in order of preference:"]
     for index, (namespace, kind, name, path, branch, containers) in enumerate(candidates, 1):
         lines.append(f"{index}. {kind} {name} in namespace {namespace}, defined in {path}, branch {branch}")
-        lines += [f"   container {container}: {'; '.join(settings)}" for container, settings in containers]
+        for container, location, settings in containers:
+            where = f" at values path {'.'.join(location)}" if location[:2] == ("spec", "values") else ""
+            lines.append(f"   container {container}{where}: {'; '.join(settings)}")
     return "\n".join(lines)
 
 
@@ -421,25 +598,95 @@ def run_agent(text, timeout):
     return (answer if state == "completed" else f"zadanie {state}: {answer}"), state
 
 
-def branch_pulls(branches):
-    owner = REPOSITORY.split("/")[0]
-    return {branch: [pull["number"] for pull in github(f"/repos/{REPOSITORY}/pulls?state=all&head={owner}:{branch}&per_page=10")] for branch in branches}
+def is_bot(user):
+    return (user or {}).get("type") == "Bot" and user.get("login") != RENOVATE_LOGIN
 
 
-def pull_summary(number, paths):
-    files = github(f"/repos/{REPOSITORY}/pulls/{number}/files?per_page=100")
-    patches = [line for item in files for line in (item.get("patch") or "").splitlines()]
-    removed = [line[1:].strip() for line in patches if line.startswith("-") and not line.startswith("---") and line[1:].strip()]
-    unexpected = [line[1:].strip() for line in patches if line.startswith("+") and not line.startswith("+++") and line[1:].strip() and not EXPECTED_LINE.match(line[1:])]
+def bot_commits(since):
+    commits = github(f"/repos/{REPOSITORY}/commits?sha=main&since={since}&per_page=100")
+    return [commit["sha"][:7] for commit in commits if is_bot(commit.get("author")) or is_bot(commit.get("committer"))]
+
+
+def recent_pulls(since):
+    return [pull for pull in github(f"/repos/{REPOSITORY}/pulls?state=all&sort=created&direction=desc&per_page=50") if pull.get("created_at", "") >= since]
+
+
+def drop_items(text):
+    stripped = text.split(" #", 1)[0].strip()
+    if stripped.startswith("drop:"):
+        return set(re.findall(r"[A-Z_]+", stripped[5:]))
+    return {stripped[1:].strip().strip("\"'")} if ITEM_LINE.match(text) else set()
+
+
+def changed_lines(old, new):
+    for tag, start, end, new_start, new_end in difflib.SequenceMatcher(None, old, new, autojunk=False).get_opcodes():
+        if tag != "equal":
+            yield from (("-", index) for index in range(start, end))
+            yield from (("+", index) for index in range(new_start, new_end))
+
+
+def scope(lines, kind, name, helm):
+    for chunk in document_chunks(lines):
+        document = "\n".join(lines[number] for number in chunk) + "\n"
+        if (kind, name) in produced(document) if helm else named(document, kind) == name:
+            return set(chunk)
+    return set()
+
+
+def drops(lines, paths, lines_in_scope, prefix):
+    target = prefix + ("capabilities", "drop")
+    return {item for number in lines_in_scope if paths[number] and paths[number][:len(target)] == target for item in drop_items(lines[number])}
+
+
+def pull_summary(pull, candidate):
+    _, kind, name, path, _, containers = candidate
+    prefixes = [location + ("securityContext",) for _, location, _ in containers]
+    helm = prefixes[0][:2] == ("spec", "values")
+    files = github(f"/repos/{REPOSITORY}/pulls/{pull['number']}/files?per_page=100")
+    outside = [item["filename"] for item in files if item["filename"] != path]
+    touched = len(outside) < len(files)
+    added, removed, expected, problems = [], [], [], [] if touched else ["PR nie zmienia pliku kandydata"]
+    if touched:
+        base = github(f"/repos/{REPOSITORY}/compare/{pull['base']['sha']}...{pull['head']['sha']}")["merge_base_commit"]["sha"]
+        sides = {}
+        for sign, ref in (("-", base), ("+", pull["head"]["sha"])):
+            lines = raw(path, ref).splitlines()
+            sides[sign] = (lines, line_paths(lines), scope(lines, kind, name, helm))
+        if not sides["-"][2] or not sides["+"][2]:
+            problems.append("nie znaleziono workloadu w pliku")
+        for sign, index in changed_lines(sides["-"][0], sides["+"][0]):
+            lines, paths, lines_in_scope = sides[sign]
+            text = lines[index]
+            if not text.strip():
+                continue
+            line_path = paths[index] if index in lines_in_scope else None
+            prefix = next((prefix for prefix in prefixes if line_path and line_path[:len(prefix)] == prefix), None)
+            relative = line_path[len(prefix):] if prefix else None
+            if relative in SHAPES and (ITEM_LINE if relative[-1:] == ("[]",) else ADDED_LINE if sign == "+" else REMOVED_LINE).match(text):
+                if sign == "-":
+                    expected.append(text.strip())
+            else:
+                (added if sign == "+" else removed).append(text.strip())
+        for prefix in prefixes:
+            old, new = (drops(*sides[sign], prefix) for sign in "-+")
+            if old - new and "ALL" not in new:
+                problems.append(f"capabilities.drop traci {', '.join(sorted(old - new))}")
     notes = [f"+{sum(item.get('additions', 0) for item in files)}/-{sum(item.get('deletions', 0) for item in files)}"]
-    outside = [item["filename"] for item in files if item["filename"] not in paths]
     if outside:
-        notes.append(f"UWAGA, pliki spoza kandydatów: {', '.join(outside)[:200]}")
-    if unexpected:
-        notes.append(f"UWAGA, inne dodane linie: {' | '.join(unexpected)[:300]}")
+        notes.append(f"UWAGA, pliki spoza kandydata: {', '.join(outside)[:200]}")
+    if problems:
+        notes.append(f"UWAGA, {'; '.join(problems)[:300]}")
+    if added:
+        notes.append(f"UWAGA, inne dodane linie: {' | '.join(added)[:300]}")
     if removed:
-        notes.append(f"usunięte linie: {' | '.join(removed)[:300]}")
-    return ", ".join(notes), bool(outside or unexpected)
+        notes.append(f"UWAGA, inne usunięte linie: {' | '.join(removed)[:300]}")
+    if expected:
+        notes.append(f"usunięte linie: {' | '.join(expected)[:300]}")
+    return ", ".join(notes), bool(outside or added or removed or problems)
+
+
+def mask(text):
+    return re.sub(r"https?://\S+", "<link>", PULL_URL.sub(lambda match: f"#{match.group(1)}", text))
 
 
 def hardening(mcp):
@@ -460,34 +707,45 @@ def hardening(mcp):
             return f"**Hardening:** {reason} ({stats})", errors < listed
         if remaining() < AGENT_MINIMUM:
             return f"**Hardening:** pominięte, za mało czasu ({stats})", False
-        answer, state = run_agent(agent_message(candidates), int(remaining()))
-        wanted = {candidate[4] for candidate in candidates}
-        new = sorted(existing_branches() - before)
-        stray = [branch for branch in new if branch not in wanted]
-        pulls = branch_pulls([branch for branch in new if branch in wanted])
-        numbers = [number for found in pulls.values() for number in found]
-        warnings = [f"UWAGA, nowe gałęzie spoza kandydatów: {', '.join(stray)[:200]}"] if stray else []
-        warnings += [f"gałąź bez PR: {branch}" for branch, found in pulls.items() if not found]
-        said = PULL_URL.search(answer)
-        if said and int(said.group(1)) not in numbers:
-            warnings.append("UWAGA, odpowiedź agenta wskazuje PR spoza kandydatów")
-        ok = state == "completed" and not partial and not stray
+        since = (datetime.datetime.now(datetime.timezone.utc) - datetime.timedelta(minutes=2)).strftime("%Y-%m-%dT%H:%M:%SZ")
+        try:
+            answer, state = run_agent(agent_message(candidates), int(remaining()))
+        except Exception as error:
+            answer, state = f"błąd wywołania agenta: {error}", "error"
+        by_branch = {candidate[4]: candidate for candidate in candidates}
+        try:
+            after, pulls, pushed = existing_branches(), recent_pulls(since), bot_commits(since)
+        except Exception as error:
+            return f"**Hardening:** {mask(answer)[:200]}; nie udało się sprawdzić gałęzi i PR: {mask(str(error))[:100]} ({stats})", False
+        changed = sorted(branch for branch, sha in after.items() if before.get(branch) != sha)
+        ours = sorted((pull for pull in pulls if pull["head"]["ref"] in by_branch and (pull["head"].get("repo") or {}).get("full_name") == REPOSITORY), key=lambda pull: pull["number"])
+        numbers = [pull["number"] for pull in ours]
+        stray = [branch for branch in changed if branch not in by_branch]
+        foreign = sorted(pull["number"] for pull in pulls if pull not in ours and (pull["head"]["ref"].startswith("hardening/") or is_bot(pull.get("user"))))
+        cited = sorted({int(number) for number in PULL_URL.findall(answer)} - set(numbers))
+        warnings = [f"UWAGA, zmienione gałęzie spoza kandydatów: {', '.join(stray)[:200]}"] if stray else []
+        warnings += [f"UWAGA, nowe PR spoza kandydatów: {', '.join(f'#{number}' for number in foreign)}"] if foreign else []
+        warnings += [f"UWAGA, commity bota na main: {', '.join(pushed)}"] if pushed else []
+        warnings += [f"gałąź bez PR: {branch}" for branch in changed if branch in by_branch and not any(pull["head"]["ref"] == branch for pull in ours)]
+        warnings += ["UWAGA, więcej niż jeden PR"] if len(numbers) > 1 else []
+        warnings += ["UWAGA, PR nie do main"] if any(pull["base"]["ref"] != "main" for pull in ours) else []
+        warnings += [f"UWAGA, odpowiedź agenta wskazuje PR spoza kandydatów: {', '.join(f'#{number}' for number in cited)}"] if cited else []
+        ok = state == "completed" and not partial and not warnings
         if numbers:
-            paths = [candidate[3] for candidate in candidates]
             details = []
-            for number in numbers:
+            for pull in ours:
                 try:
-                    summary, suspicious = pull_summary(number, paths)
+                    summary, suspicious = pull_summary(pull, by_branch[pull["head"]["ref"]])
                 except Exception as error:
-                    summary, suspicious = f"brak podsumowania zmian: {error}", True
-                details.append(f"https://github.com/{REPOSITORY}/pull/{number} ({summary})")
+                    summary, suspicious = f"brak podsumowania zmian: {mask(str(error))[:100]}", True
+                details.append(f"https://github.com/{REPOSITORY}/pull/{pull['number']} ({summary})")
                 ok = ok and not suspicious
             state_note = [] if state == "completed" else [f"zadanie {state}"]
             return f"**Hardening:** {'; '.join(details)} ({'; '.join([stats] + state_note + warnings)})", ok
-        reason = re.sub(r"https?://\S+", "<link>", answer)[:200] or "brak odpowiedzi"
+        reason = mask(answer)[:200] or "brak odpowiedzi"
         return f"**Hardening:** {reason} ({'; '.join([stats] + warnings)})", ok
     except Exception as error:
-        return f"**Hardening:** błąd: {error}", False
+        return f"**Hardening:** błąd: {mask(str(error))}", False
 
 
 def post(content):
