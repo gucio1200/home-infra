@@ -4,7 +4,7 @@ instance:
   distribution:
     # renovate: depName=controlplaneio-fluxcd/distribution datasource=github-releases extractVersion=^v(?<version>.*)$
     version: "2.10.1"
-    artifact: oci://ghcr.io/controlplaneio-fluxcd/flux-operator-manifests:v0.64.0
+    artifact: oci://ghcr.io/controlplaneio-fluxcd/flux-operator-manifests:v0.64.1
   components:
     - source-controller
     - kustomize-controller
