@@ -21,7 +21,7 @@ env:
   # renovate: depName=home-operations/flate datasource=github-releases extractVersion=^v(?<version>.*)$
   FLATE_VERSION: "0.8.2"
   # renovate: depName=jdx/mise datasource=github-releases extractVersion=^v(?<version>.*)$
-  MISE_VERSION: "2026.12.5"
+  MISE_VERSION: "2026.12.6"
 
 jobs:
   test:
