@@ -9,9 +9,15 @@ on:
         description: Image to patch as [registry/]path:tag@sha256:digest
         required: true
         type: string
+  workflow_call:
+    inputs:
+      image:
+        description: Image to patch as [registry/]path:tag@sha256:digest
+        required: true
+        type: string
 
 concurrency:
-  group: ${{ github.workflow }}-${{ inputs.image }}
+  group: copa-patch-${{ inputs.image }}
   cancel-in-progress: false
 
 permissions:
@@ -32,6 +38,9 @@ jobs:
     timeout-minutes: 30
     permissions:
       packages: write
+    outputs:
+      digest: ${{ steps.pushed.outputs.digest }}
+      target: ${{ steps.image.outputs.target }}
     services:
       buildkitd:
         image: docker.io/moby/buildkit:v0.35.1@sha256:baf6138eb8c37644800c7c913fba051e840ebb9ba13eaf92d92ef9a1712d0b4c
@@ -146,7 +155,8 @@ jobs:
             --timeout 20m \
             --push
 
-      - name: Write summary
+      - name: Resolve pushed digest
+        id: pushed
         env:
           TARGET: ${{ steps.image.outputs.target }}
         run: |
@@ -155,7 +165,34 @@ jobs:
             echo "::error::The digest of the pushed image could not be resolved."
             exit 1
           fi
+          echo "digest=${digest}" >> "${GITHUB_OUTPUT}"
           {
             echo "- Image: \`${TARGET}\`"
             echo "- Digest: \`${digest}\`"
           } >> "${GITHUB_STEP_SUMMARY}"
+
+  sign:
+    name: Sign Image
+    needs: patch
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      id-token: write
+      packages: write
+    steps:
+      - name: Install cosign
+        uses: sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab # v4.1.4
+        with:
+          # renovate: depName=sigstore/cosign datasource=github-releases
+          cosign-release: v3.1.6
+
+      - name: Log in to GHCR
+        env:
+          GHCR_TOKEN: ${{ github.token }}
+          GHCR_USER: ${{ github.actor }}
+        run: printf '%s' "${GHCR_TOKEN}" | docker login ghcr.io --username "${GHCR_USER}" --password-stdin
+
+      - name: Sign image
+        env:
+          IMAGE: ${{ needs.patch.outputs.target }}@${{ needs.patch.outputs.digest }}
+        run: cosign sign --yes "${IMAGE}"
