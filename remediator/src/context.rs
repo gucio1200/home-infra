@@ -14,7 +14,7 @@ use kube::{Client, Resource};
 use serde::Serialize;
 use serde::de::DeserializeOwned;
 use serde_json::json;
-use tokio::sync::{Mutex, Semaphore};
+use tokio::sync::{Mutex, RwLock, RwLockReadGuard, Semaphore};
 use tracing::warn;
 
 use crate::api::{LABEL_REMEDIATION, MANAGER, RemediationPolicy};
@@ -22,7 +22,7 @@ use crate::metrics::Metrics;
 use crate::modules::Snapshot;
 use crate::modules::forges::{self, Forge};
 use crate::tools::image::ImageRef;
-use crate::tools::scan::{Report, Scanner};
+use crate::tools::scan::{self, Database, Report, Scanner};
 
 #[derive(Debug)]
 pub struct Error(pub anyhow::Error);
@@ -47,6 +47,7 @@ pub struct Settings {
     pub policy: String,
     pub instance: Option<String>,
     pub grype: PathBuf,
+    pub grype_cache: Option<PathBuf>,
     pub workdir: PathBuf,
     pub resync: Duration,
     pub metrics_port: u16,
@@ -62,6 +63,7 @@ impl Settings {
             policy: var("POLICY").unwrap_or_else(|| "default".into()),
             instance: var("POD_NAME"),
             grype: var("GRYPE_PATH").unwrap_or_else(|| "grype".into()).into(),
+            grype_cache: var("GRYPE_DB_CACHE_DIR").map(PathBuf::from),
             workdir: var("WORK_DIR").unwrap_or_else(|| "/tmp/remediator".into()).into(),
             resync: Duration::from_secs(number("RESYNC_SECONDS", 900)),
             metrics_port: number("METRICS_PORT", 8080) as u16,
@@ -77,6 +79,21 @@ impl Settings {
 }
 
 const SCAN_TTL: Duration = Duration::from_secs(6 * 3600);
+const DATABASE_REFRESH: Duration = Duration::from_secs(6 * 3600);
+const DATABASE_RETRY: Duration = Duration::from_secs(600);
+const DATABASE_TIMEOUT: Duration = Duration::from_secs(1800);
+
+#[derive(Default)]
+struct Freshness {
+    updated: Option<Instant>,
+    failed: Option<Instant>,
+}
+
+impl Freshness {
+    fn current(&self) -> bool {
+        self.updated.is_some_and(|at| at.elapsed() < DATABASE_REFRESH) || self.failed.is_some_and(|at| at.elapsed() < DATABASE_RETRY)
+    }
+}
 
 pub struct Context {
     pub client: Client,
@@ -87,6 +104,7 @@ pub struct Context {
     snapshot: Mutex<Option<(String, Arc<Snapshot>)>>,
     scans: Mutex<HashMap<String, (Instant, Arc<Report>)>>,
     scan_slots: Semaphore,
+    database: RwLock<Freshness>,
 }
 
 impl Context {
@@ -102,6 +120,7 @@ impl Context {
             snapshot: Mutex::new(None),
             scans: Mutex::new(HashMap::new()),
             scan_slots: Semaphore::new(2),
+            database: RwLock::new(Freshness::default()),
         }
     }
 
@@ -115,12 +134,49 @@ impl Context {
             return Ok(report.clone());
         }
         let _slot = self.scan_slots.acquire().await?;
-        let scanner = Scanner { binary: self.settings.grype.clone(), timeout: Duration::from_secs(u64::from(policy.spec.limits.scan_timeout_seconds)) };
+        let _database = self.database().await;
+        let scanner = Scanner {
+            binary: self.settings.grype.clone(),
+            timeout: Duration::from_secs(u64::from(policy.spec.limits.scan_timeout_seconds)),
+            scratch: self.scratch(),
+        };
         let report = Arc::new(scanner.scan(reference).await.with_context(|| format!("scanning {reference}"))?);
         let mut scans = self.scans.lock().await;
         scans.retain(|_, (at, _)| at.elapsed() < SCAN_TTL);
         scans.insert(key, (Instant::now(), report.clone()));
         Ok(report)
+    }
+
+    pub fn scratch(&self) -> PathBuf {
+        self.settings.workdir.join("scans")
+    }
+
+    pub fn database_updater(&self) -> Database {
+        Database { binary: self.settings.grype.clone(), cache: self.settings.grype_cache.clone(), timeout: DATABASE_TIMEOUT }
+    }
+
+    pub async fn prepare(&self) {
+        scan::remove(&self.scratch()).await;
+        self.database_updater().clean().await;
+    }
+
+    async fn database(&self) -> RwLockReadGuard<'_, Freshness> {
+        let state = self.database.read().await;
+        if state.current() {
+            return state;
+        }
+        drop(state);
+        let mut state = self.database.write().await;
+        if !state.current() {
+            match self.database_updater().update().await {
+                Ok(()) => state.updated = Some(Instant::now()),
+                Err(error) => {
+                    warn!(error = format!("{error:#}"), "the vulnerability database could not be updated, scanning with the one on disk");
+                    state.failed = Some(Instant::now());
+                }
+            }
+        }
+        state.downgrade()
     }
 
     pub fn api<K>(&self) -> Api<K>

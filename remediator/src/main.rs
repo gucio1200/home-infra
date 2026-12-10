@@ -39,6 +39,7 @@ async fn run() -> Result<()> {
     let metrics = Arc::new(metrics::Metrics::new());
     let port = settings.metrics_port;
     let ctx = Arc::new(context::Context::new(client, settings, metrics.clone()));
+    ctx.prepare().await;
     tokio::select! {
         result = metrics::serve(metrics, port) => result,
         result = controllers::run(ctx) => result,
@@ -70,9 +71,13 @@ async fn plan(args: &[String]) -> Result<()> {
     let settings = context::Settings::from_env();
     let image = tools::image::ImageRef::parse(&reference).context("invalid image reference")?;
     let files = tools::repo::from_directory(&root, &prefix)?;
+    let database = tools::scan::Database { binary: settings.grype.clone(), cache: settings.grype_cache.clone(), timeout: Duration::from_secs(1800) };
+    if let Err(error) = database.update().await {
+        eprintln!("the vulnerability database could not be updated: {error:#}");
+    }
     let engine = tools::engine::Engine {
         registry: tools::registry::Registry::new(),
-        scanner: tools::scan::Scanner { binary: settings.grype.clone(), timeout: Duration::from_secs(900) },
+        scanner: tools::scan::Scanner { binary: settings.grype.clone(), timeout: Duration::from_secs(900), scratch: settings.workdir.join("scans") },
         patching: !patched_prefix.is_empty(),
         patched_prefix,
     };
