@@ -1,0 +1,160 @@
+---
+name: Copa Patch
+
+on:
+  workflow_dispatch:
+    inputs:
+      image:
+        description: Image to patch as [registry/]path:tag@sha256:digest
+        required: true
+        type: string
+
+concurrency:
+  group: ${{ github.workflow }}-${{ inputs.image }}
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+defaults:
+  run:
+    shell: bash
+
+env:
+  # renovate: depName=project-copacetic/copacetic datasource=github-releases extractVersion=^v(?<version>.*)$
+  COPA_VERSION: "0.15.0"
+
+jobs:
+  patch:
+    name: Patch Image
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      packages: write
+    services:
+      buildkitd:
+        image: docker.io/moby/buildkit:v0.35.1@sha256:baf6138eb8c37644800c7c913fba051e840ebb9ba13eaf92d92ef9a1712d0b4c
+        options: --privileged
+    steps:
+      - name: Validate image
+        id: image
+        env:
+          IMAGE: ${{ inputs.image }}
+          OWNER: ${{ github.repository_owner }}
+          LC_ALL: C
+        run: |
+          domain='[a-z0-9]([a-z0-9-]*[a-z0-9])?(\.[a-z0-9]([a-z0-9-]*[a-z0-9])?)*\.[a-z]([a-z0-9-]*[a-z0-9])?'
+          component='[a-z0-9]+((\.|_|__|-+)[a-z0-9]+)*'
+          hub='[a-z0-9]+((_|__|-+)[a-z0-9]+)*'
+          pattern="^(${domain}/${component}|${hub})(/${component})*:[A-Za-z0-9_][A-Za-z0-9_.-]{0,119}@sha256:[a-f0-9]{64}\$"
+          if [[ ! "${IMAGE}" =~ ${pattern} || "${IMAGE}" == localhost/* ]]; then
+            echo "::error::The image must be [registry/]path:tag@sha256:<64 hex> with a registry host without a port."
+            exit 1
+          fi
+          owner="${OWNER,,}"
+          if [[ ! "${owner}" =~ ^[a-z0-9]+(-[a-z0-9]+)*$ ]]; then
+            echo "::error::The repository owner is not a valid registry namespace."
+            exit 1
+          fi
+          reference="${IMAGE%@*}"
+          name="${reference%:*}"
+          registry=docker.io
+          path="${name}"
+          if [[ "${name}" == */* && "${name%%/*}" == *.* ]]; then
+            registry="${name%%/*}"
+            path="${name#*/}"
+          fi
+          if [[ "${registry}" == index.docker.io || "${registry}" == registry-1.docker.io ]]; then
+            registry=docker.io
+          fi
+          if [[ "${registry}" == docker.io && "${path}" != */* ]]; then
+            path="library/${path}"
+          fi
+          repository="ghcr.io/${owner}/patched/${registry}/${path}"
+          if (( ${#repository} > 255 )); then
+            echo "::error::The target repository name is longer than 255 characters."
+            exit 1
+          fi
+          {
+            echo "repository=${registry}/${path}"
+            echo "digest=${IMAGE##*@}"
+            echo "target=${repository}:${reference##*:}-patched"
+          } >> "${GITHUB_OUTPUT}"
+
+      - name: Install copa
+        run: |
+          archive="copa_${COPA_VERSION}_linux_amd64.tar.gz"
+          release="https://github.com/project-copacetic/copacetic/releases/download/v${COPA_VERSION}"
+          mkdir -p "${RUNNER_TEMP}/copa"
+          cd "${RUNNER_TEMP}/copa"
+          curl -fsSL --retry 3 -o "${archive}" "${release}/${archive}"
+          curl -fsSL --retry 3 -o copacetic_checksums.txt "${release}/copacetic_checksums.txt"
+          awk -v archive="${archive}" '$2 == archive' copacetic_checksums.txt | sha256sum --check --strict -
+          tar -xzf "${archive}" copa
+          ./copa --version
+
+      - name: Log in to GHCR
+        env:
+          GHCR_TOKEN: ${{ github.token }}
+          GHCR_USER: ${{ github.actor }}
+        run: printf '%s' "${GHCR_TOKEN}" | docker login ghcr.io --username "${GHCR_USER}" --password-stdin
+
+      - name: Select linux/amd64 image
+        id: source
+        env:
+          DIGEST: ${{ steps.image.outputs.digest }}
+          REPOSITORY: ${{ steps.image.outputs.repository }}
+        run: |
+          manifest="$(docker buildx imagetools inspect --raw "${REPOSITORY}@${DIGEST}")"
+          digest=""
+          if jq -e 'has("manifests")' <<< "${manifest}" > /dev/null; then
+            digest="$(jq -r '[.manifests[] | select(.platform.os == "linux" and .platform.architecture == "amd64" and (.platform.variant // "v1") == "v1")] | if length == 1 then .[0].digest else "" end' <<< "${manifest}")"
+          elif [[ "$(docker buildx imagetools inspect --format '{{json .Image}}' "${REPOSITORY}@${DIGEST}" | jq -r '"\(.os)/\(.architecture)"')" == linux/amd64 ]]; then
+            digest="${DIGEST}"
+          fi
+          if [[ ! "${digest}" =~ ^sha256:[a-f0-9]{64}$ ]]; then
+            echo "::error::The image has no single linux/amd64 manifest."
+            exit 1
+          fi
+          echo "image=${REPOSITORY}@${digest}" >> "${GITHUB_OUTPUT}"
+
+      - name: Copy image to target
+        env:
+          SOURCE: ${{ steps.source.outputs.image }}
+          TARGET: ${{ steps.image.outputs.target }}
+        run: docker buildx imagetools create --prefer-index=false --tag "${TARGET}" "${SOURCE}"
+
+      - name: Patch image
+        env:
+          BUILDKIT: ${{ job.services.buildkitd.id }}
+          SOURCE: ${{ steps.source.outputs.image }}
+          TARGET: ${{ steps.image.outputs.target }}
+        run: |
+          for attempt in {1..30}; do
+            docker exec "${BUILDKIT}" buildctl debug workers > /dev/null 2>&1 && break
+            if (( attempt == 30 )); then
+              echo "::error::BuildKit did not become ready."
+              exit 1
+            fi
+            sleep 2
+          done
+          "${RUNNER_TEMP}/copa/copa" patch \
+            --image "${SOURCE}" \
+            --tag "${TARGET}" \
+            --addr "docker-container://${BUILDKIT}" \
+            --timeout 20m \
+            --push
+
+      - name: Write summary
+        env:
+          TARGET: ${{ steps.image.outputs.target }}
+        run: |
+          digest="$(docker buildx imagetools inspect --format '{{json .Manifest}}' "${TARGET}" | jq -r .digest)"
+          if [[ ! "${digest}" =~ ^sha256:[a-f0-9]{64}$ ]]; then
+            echo "::error::The digest of the pushed image could not be resolved."
+            exit 1
+          fi
+          {
+            echo "- Image: \`${TARGET}\`"
+            echo "- Digest: \`${digest}\`"
+          } >> "${GITHUB_STEP_SUMMARY}"
