@@ -289,7 +289,7 @@ mod tests {
 
     fn report(ids: &[&str]) -> Report {
         let finding = |id: &&str| Finding { id: id.to_string(), package: format!("pkg-{id}"), kind: "apk".into(), severity: "High".into(), fixable: true };
-        Report { findings: ids.iter().map(finding).collect() }
+        Report { findings: ids.iter().map(finding).collect(), ..Report::default() }
     }
 
     fn images(patched: &[&str]) -> FakeImages {

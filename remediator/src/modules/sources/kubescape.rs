@@ -210,11 +210,13 @@ fn image_target(image: &ImageRef) -> ImageTarget {
 }
 
 fn vulnerability_finding(image: ImageTarget, summaries: &[Summary], patched_prefix: Option<&str>) -> Option<Observed> {
+    let first = summaries.first()?;
     let severities = summaries.iter().fold(Severities::default(), |found, summary| highest(found, &summary.severities));
-    if severities.critical == 0 && severities.high == 0 {
+    let patched = upstream(&first.image, patched_prefix).is_some();
+    if severities.critical == 0 && severities.high == 0 && !patched {
         return None;
     }
-    let repository = repository(&summaries.first()?.image, patched_prefix);
+    let repository = repository(&first.image, patched_prefix);
     let workloads: BTreeSet<WorkloadRef> = summaries.iter().map(|summary| summary.workload.clone()).collect();
     let references: BTreeSet<ObjectRef> = summaries.iter().map(|summary| summary.reference.clone()).collect();
     Some(Observed {
@@ -696,6 +698,12 @@ mod tests {
         assert!(vulnerabilities(&objects, None).is_empty());
         let serious = vulnerabilities(&[summary("tools", "python", "app", tag, &id, 0, 1)], None);
         assert_eq!(serious[0].spec.image.as_ref().map(|image| image.name.as_str()), Some("docker.io/library/python"));
+        let patched = format!("{PREFIX}/docker.io/library/python");
+        let clean_patched = vec![summary("tools", "python", "app", &format!("{patched}:3.15-alpine-patched"), &format!("{patched}@{DIGEST}"), 0, 0)];
+        assert!(vulnerabilities(&clean_patched, None).is_empty());
+        let kept = vulnerabilities(&clean_patched, Some(PREFIX));
+        assert_eq!(kept.len(), 1);
+        assert_eq!(kept[0].target, Target::image("docker.io/library/python"));
     }
 
     #[test]

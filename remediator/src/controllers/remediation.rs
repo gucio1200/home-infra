@@ -166,6 +166,15 @@ impl<'a> Orchestrator<'a> {
     }
 
     async fn research(&mut self, findings: &[Finding], seed: &str) -> Result<Option<Duration>> {
+        let api = self.ctx.api::<Research>();
+        if let Some(existing) = api.get_opt(&self.name).await? {
+            let finished = existing.status.as_ref().is_some_and(|status| {
+                matches!(status.phase, StepPhase::Completed | StepPhase::Failed) && current(&existing, status.observed_generation)
+            });
+            if finished && existing.spec.seed == seed {
+                api.delete(&self.name, &DeleteParams::default()).await?;
+            }
+        }
         let research = Research {
             metadata: child_meta(self.remediation, &self.name),
             spec: ResearchSpec {

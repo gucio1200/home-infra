@@ -21,6 +21,7 @@ use crate::api::{LABEL_REMEDIATION, MANAGER, RemediationPolicy};
 use crate::metrics::Metrics;
 use crate::modules::Snapshot;
 use crate::modules::forges::{self, Forge};
+use crate::tools::image::ImageRef;
 use crate::tools::scan::{Report, Scanner};
 
 #[derive(Debug)]
@@ -105,7 +106,10 @@ impl Context {
     }
 
     pub async fn scan(&self, policy: &RemediationPolicy, reference: &str) -> anyhow::Result<Arc<Report>> {
-        if let Some((at, report)) = self.scans.lock().await.get(reference)
+        let key = ImageRef::parse(reference)
+            .and_then(|image| image.digest.as_ref().map(|digest| format!("{}@{digest}", image.name())))
+            .unwrap_or_else(|| reference.to_string());
+        if let Some((at, report)) = self.scans.lock().await.get(&key)
             && at.elapsed() < SCAN_TTL
         {
             return Ok(report.clone());
@@ -115,7 +119,7 @@ impl Context {
         let report = Arc::new(scanner.scan(reference).await.with_context(|| format!("scanning {reference}"))?);
         let mut scans = self.scans.lock().await;
         scans.retain(|_, (at, _)| at.elapsed() < SCAN_TTL);
-        scans.insert(reference.to_string(), (Instant::now(), report.clone()));
+        scans.insert(key, (Instant::now(), report.clone()));
         Ok(report)
     }
 
