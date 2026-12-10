@@ -18,6 +18,7 @@ const SOURCE: &str = "kubescape";
 const GROUP: &str = "spdx.softwarecomposition.kubescape.io";
 const VERSION: &str = "v1beta1";
 const FULL_SPEC: &str = "fullSpec";
+const COMPLETE_SCAN: usize = 10;
 const SUMMARY_KIND: &str = "VulnerabilityManifestSummary";
 const SCAN_KIND: &str = "WorkloadConfigurationScan";
 const IMAGE_TAG: &str = "kubescape.io/image-tag";
@@ -375,8 +376,11 @@ fn scan_of(object: &DynamicObject, minimum: Level) -> Option<Scan> {
     if !WORKLOAD_KINDS.iter().any(|(kind, _)| *kind == workload.kind) {
         return None;
     }
-    let controls: Vec<FailedControl> =
-        spec::<ScanSpec>(object)?.controls.into_iter().filter_map(|(key, control)| failed_control(key, control, minimum)).collect();
+    let spec = spec::<ScanSpec>(object)?;
+    if spec.controls.len() < COMPLETE_SCAN {
+        return None;
+    }
+    let controls: Vec<FailedControl> = spec.controls.into_iter().filter_map(|(key, control)| failed_control(key, control, minimum)).collect();
     (!controls.is_empty()).then(|| Scan { workload, controls, reference: reference(object, SCAN_KIND) })
 }
 
@@ -561,7 +565,15 @@ mod tests {
         })
     }
 
-    fn scan(kind: &str, name: &str, controls: Value) -> DynamicObject {
+    fn scan(kind: &str, name: &str, mut controls: Value) -> DynamicObject {
+        for index in 0..COMPLETE_SCAN {
+            let id = format!("C-9{index:03}");
+            controls[id.as_str()] = control(&id, "Passing control", "Low", 1.0, "passed", Value::Null);
+        }
+        written(kind, name, controls)
+    }
+
+    fn written(kind: &str, name: &str, controls: Value) -> DynamicObject {
         let lower = kind.to_ascii_lowercase();
         let group = if kind == "ServiceAccount" { "" } else { "apps" };
         object(json!({
@@ -581,6 +593,13 @@ mod tests {
             },
             "spec": {"controls": controls, "relatedObjects": null}
         }))
+    }
+
+    #[test]
+    fn scans_still_being_written_are_skipped() {
+        let ssh = || json!({"C-0042": control("C-0042", "SSH server running inside container", "Medium", 5.0, "failed", Value::Null)});
+        assert!(scan_of(&written("Deployment", "ssh", ssh()), Level::Low).is_none());
+        assert_eq!(ids(&scan_of(&scan("Deployment", "ssh", ssh()), Level::Low).unwrap().controls), ["C-0042"]);
     }
 
     fn web() -> DynamicObject {
