@@ -62,7 +62,6 @@ spec:
       app.kubernetes.io/name: kagent-agents
   dependsOn:
     - name: kagent
-    - name: kubescape-mcp
   interval: 1h
   path: ./k8s/apps/kagent/kagent/agents
   prune: true
