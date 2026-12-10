@@ -16,7 +16,7 @@ use crate::api::{
 };
 use crate::context::Context;
 use crate::modules::actions::Input;
-use crate::tools::engine::PATCHED_SUFFIX;
+use crate::tools::engine::{PATCHED_SUFFIX, upstream_of};
 use crate::tools::image::ImageRef;
 use crate::tools::repo;
 
@@ -36,7 +36,8 @@ pub async fn investigate(ctx: &Context, research: &Research) -> Result<ResearchS
             let Some(wanted) = target.image.as_ref().and_then(|image| ImageRef::parse(&image.name)) else {
                 return Ok(failed("The target has no valid image name"));
             };
-            let images = images(&wanted, &findings);
+            let prefix = policy.spec.patching.as_ref().map(|patching| patching.registry_prefix.as_str());
+            let images = images(&wanted, &findings, prefix);
             if images.is_empty() {
                 return Ok(failed(format!("No finding names an image of {}", wanted.name())));
             }
@@ -130,12 +131,15 @@ fn workloads(target: &Target, findings: &[Finding]) -> Vec<WorkloadRef> {
     found.into_iter().collect()
 }
 
-fn images(wanted: &ImageRef, findings: &[Finding]) -> Vec<ImageRef> {
+fn images(wanted: &ImageRef, findings: &[Finding], prefix: Option<&str>) -> Vec<ImageRef> {
+    let follows = |image: &ImageRef| {
+        image.name() == wanted.name() || prefix.and_then(|prefix| upstream_of(prefix, image)).is_some_and(|upstream| upstream.name() == wanted.name())
+    };
     let mut found: Vec<ImageRef> = findings
         .iter()
         .filter_map(|finding| finding.spec.image.as_ref())
         .filter_map(|image| ImageRef::parse(&image.to_string()))
-        .filter(|image| image.name() == wanted.name())
+        .filter(follows)
         .collect();
     found.sort_by_key(ToString::to_string);
     found.dedup();
@@ -304,8 +308,13 @@ mod tests {
         let image = |tag: &str| Some(ImageTarget { name: "ghcr.io/home-operations/prowlarr".into(), tag: Some(tag.into()), digest: Some(DIGEST.into()) });
         let other = Some(ImageTarget { name: "ghcr.io/home-operations/sonarr".into(), tag: Some("4.0.0".into()), digest: None });
         let findings = vec![finding("b", image("3.2.0"), vec![]), finding("a", image("3.1.0"), vec![]), finding("c", image("3.1.0"), vec![]), finding("d", other, vec![]), finding("e", None, vec![])];
-        let found: Vec<String> = images(&wanted, &findings).iter().map(ToString::to_string).collect();
+        let found: Vec<String> = images(&wanted, &findings, None).iter().map(ToString::to_string).collect();
         assert_eq!(found, vec![format!("ghcr.io/home-operations/prowlarr:3.1.0@{DIGEST}"), format!("ghcr.io/home-operations/prowlarr:3.2.0@{DIGEST}")]);
+        let patched = Some(ImageTarget { name: "ghcr.io/owner/patched/ghcr.io/home-operations/prowlarr".into(), tag: Some("3.1.0-patched".into()), digest: Some(DIGEST.into()) });
+        let findings = vec![finding("p", patched, vec![])];
+        assert!(images(&wanted, &findings, None).is_empty());
+        let found: Vec<String> = images(&wanted, &findings, Some("ghcr.io/owner/patched")).iter().map(ToString::to_string).collect();
+        assert_eq!(found, vec![format!("ghcr.io/owner/patched/ghcr.io/home-operations/prowlarr:3.1.0-patched@{DIGEST}")]);
     }
 
     #[test]
