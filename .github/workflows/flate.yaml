@@ -53,6 +53,8 @@ jobs:
     runs-on: ubuntu-latest
     permissions:
       contents: read
+    outputs:
+      diff: ${{ steps.diff.outputs.diff }}
     steps:
       - name: Checkout Pull Request Branch
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -137,9 +139,16 @@ jobs:
             echo "${delimiter}"
           } >> "${GITHUB_OUTPUT}"
 
+  comment:
+    if: ${{ github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository }}
+    needs:
+      - diff
+    name: Flate Comment
+    runs-on: ubuntu-latest
+    permissions: {}
+    steps:
       - name: Generate Token
         uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
-        if: ${{ github.event.pull_request.head.repo.full_name == github.repository }}
         id: app-token
         with:
           app-id: ${{ secrets.APP_ID }}
@@ -147,15 +156,15 @@ jobs:
           permission-pull-requests: write
 
       - name: Add Comment
-        if: ${{ steps.app-token.outputs.token != '' && steps.diff.outputs.diff != '' }}
+        if: ${{ needs.diff.outputs.diff != '' }}
         uses: marocchino/sticky-pull-request-comment@5770ad5eb8f42dd2c4f34da00c94c5381e49af88 # v3.0.5
         with:
           GITHUB_TOKEN: ${{ steps.app-token.outputs.token }}
           header: ${{ github.event.pull_request.number }}/kubernetes/flate
-          message: ${{ steps.diff.outputs.diff }}
+          message: ${{ needs.diff.outputs.diff }}
 
       - name: Delete Stale Comment
-        if: ${{ steps.app-token.outputs.token != '' && steps.diff.outputs.diff == '' }}
+        if: ${{ needs.diff.outputs.diff == '' }}
         uses: marocchino/sticky-pull-request-comment@5770ad5eb8f42dd2c4f34da00c94c5381e49af88 # v3.0.5
         with:
           GITHUB_TOKEN: ${{ steps.app-token.outputs.token }}
@@ -167,6 +176,7 @@ jobs:
     needs:
       - test
       - diff
+      - comment
     name: Flate successful
     runs-on: ubuntu-latest
     permissions: {}
