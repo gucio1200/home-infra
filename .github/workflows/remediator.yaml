@@ -84,10 +84,12 @@ jobs:
           OWNER: ${{ github.repository_owner }}
         run: |
           owner="${OWNER,,}"
+          version="$(yq '.version' remediator/chart/Chart.yaml)"
           {
             echo "image=ghcr.io/${owner}/remediator"
             echo "charts=oci://ghcr.io/${owner}/charts"
             echo "tag=${GITHUB_SHA::7}"
+            echo "version=${version%.*}.${GITHUB_RUN_NUMBER}"
           } >> "${GITHUB_OUTPUT}"
 
       - name: Set up Buildx
@@ -134,11 +136,12 @@ jobs:
         env:
           IMAGE: ${{ steps.names.outputs.image }}
           TAG: ${{ steps.names.outputs.tag }}
+          VERSION: ${{ steps.names.outputs.version }}
           DIGEST: ${{ steps.build.outputs.digest }}
         run: |
           yq -i '.image.repository = strenv(IMAGE) | .image.digest = strenv(DIGEST)' remediator/chart/values.yaml
           helm lint remediator/chart
-          helm package remediator/chart --app-version "${TAG}" --destination "${RUNNER_TEMP}/chart"
+          helm package remediator/chart --version "${VERSION}" --app-version "${TAG}" --destination "${RUNNER_TEMP}/chart"
 
       - name: Push and sign chart
         env:

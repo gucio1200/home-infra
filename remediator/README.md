@@ -176,7 +176,7 @@ docker run --rm remediator crds
 docker run --rm -v "$PWD:/repo:ro" remediator plan --image ghcr.io/example/app:1.0.0@sha256:<digest> --repo /repo
 ```
 
-`.github/workflows/remediator.yaml` runs `cargo test` and the CRD drift check on pull requests. Pushes to `main` publish `ghcr.io/<owner>/remediator:<short sha>` and `:main`, signed keyless with cosign, and the chart to `oci://ghcr.io/<owner>/charts/remediator` with the image digest pinned. The chart version stays at `Chart.yaml`'s until it is bumped, so a main build replaces that version.
+`.github/workflows/remediator.yaml` runs `cargo test` and the CRD drift check on pull requests. Pushes to `main` publish `ghcr.io/<owner>/remediator:<short sha>` and `:main`, signed keyless with cosign, and the chart to `oci://ghcr.io/<owner>/charts/remediator` with the image digest pinned. Each build publishes the chart as `Chart.yaml`'s major and minor plus the workflow run number, so every version is new and Renovate can follow it.
 
 ```sh
 cosign verify ghcr.io/gucio1200/remediator:main \
