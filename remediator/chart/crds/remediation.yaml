@@ -1,0 +1,1953 @@
+---
+apiVersion: apiextensions.k8s.io/v1
+kind: CustomResourceDefinition
+metadata:
+  name: remediationpolicies.remediation.gucio1200.github.io
+spec:
+  group: remediation.gucio1200.github.io
+  names:
+    categories:
+    - remediator
+    kind: RemediationPolicy
+    plural: remediationpolicies
+    shortNames:
+    - rpol
+    singular: remediationpolicy
+  scope: Namespaced
+  versions:
+  - additionalPrinterColumns:
+    - jsonPath: .status.ready
+      name: Ready
+      type: boolean
+    - jsonPath: .spec.dryRun
+      name: DryRun
+      type: boolean
+    - jsonPath: .status.remediations
+      name: Targets
+      type: integer
+    - jsonPath: .status.openPullRequests
+      name: PRs
+      type: integer
+    - jsonPath: .status.waiting
+      name: Waiting
+      type: integer
+    - jsonPath: .status.failed
+      name: Failed
+      type: integer
+    - jsonPath: .status.message
+      name: Message
+      type: string
+    - jsonPath: .metadata.creationTimestamp
+      name: Age
+      type: date
+    name: v1alpha1
+    schema:
+      openAPIV3Schema:
+        description: Auto-generated derived type for RemediationPolicySpec via `CustomResource`
+        properties:
+          spec:
+            properties:
+              actions:
+                default:
+                  chartBump: Propose
+                  exception: Propose
+                  hardening: Propose
+                  imageBump: Propose
+                  imagePatch: Propose
+                  networkPolicy: Propose
+                  valuesImageOverride: Propose
+                properties:
+                  chartBump:
+                    default: Propose
+                    enum:
+                    - Disabled
+                    - DryRun
+                    - Propose
+                    type: string
+                  exception:
+                    default: Propose
+                    enum:
+                    - Disabled
+                    - DryRun
+                    - Propose
+                    type: string
+                  hardening:
+                    default: Propose
+                    enum:
+                    - Disabled
+                    - DryRun
+                    - Propose
+                    type: string
+                  imageBump:
+                    default: Propose
+                    enum:
+                    - Disabled
+                    - DryRun
+                    - Propose
+                    type: string
+                  imagePatch:
+                    default: Propose
+                    enum:
+                    - Disabled
+                    - DryRun
+                    - Propose
+                    type: string
+                  networkPolicy:
+                    default: Propose
+                    enum:
+                    - Disabled
+                    - DryRun
+                    - Propose
+                    type: string
+                  valuesImageOverride:
+                    default: Propose
+                    enum:
+                    - Disabled
+                    - DryRun
+                    - Propose
+                    type: string
+                type: object
+              analysts:
+                default: []
+                items:
+                  properties:
+                    credentials:
+                      nullable: true
+                      properties:
+                        key:
+                          type: string
+                        name:
+                          type: string
+                      required:
+                      - key
+                      - name
+                      type: object
+                    endpoint:
+                      type: string
+                    model:
+                      nullable: true
+                      type: string
+                    name:
+                      type: string
+                    timeoutSeconds:
+                      default: 300
+                      minimum: 0.0
+                      type: integer
+                    type:
+                      default: OpenAI
+                      enum:
+                      - OpenAI
+                      - Kagent
+                      type: string
+                  required:
+                  - endpoint
+                  - name
+                  type: object
+                type: array
+              dryRun:
+                default: true
+                type: boolean
+              limits:
+                default:
+                  evaluationIntervalHours: 24
+                  exceptionMaxDays: 30
+                  maxOpenPullRequests: 5
+                  patchTimeoutMinutes: 60
+                  scanTimeoutSeconds: 900
+                  verificationMinutes: 30
+                properties:
+                  evaluationIntervalHours:
+                    default: 24
+                    minimum: 0.0
+                    type: integer
+                  exceptionMaxDays:
+                    default: 30
+                    minimum: 0.0
+                    type: integer
+                  maxOpenPullRequests:
+                    default: 5
+                    minimum: 0.0
+                    type: integer
+                  patchTimeoutMinutes:
+                    default: 60
+                    minimum: 0.0
+                    type: integer
+                  scanTimeoutSeconds:
+                    default: 900
+                    minimum: 0.0
+                    type: integer
+                  verificationMinutes:
+                    default: 30
+                    minimum: 0.0
+                    type: integer
+                type: object
+              notifications:
+                default: []
+                items:
+                  properties:
+                    secret:
+                      properties:
+                        key:
+                          type: string
+                        name:
+                          type: string
+                      required:
+                      - key
+                      - name
+                      type: object
+                    type:
+                      default: Discord
+                      enum:
+                      - Discord
+                      type: string
+                  required:
+                  - secret
+                  type: object
+                type: array
+              patching:
+                nullable: true
+                properties:
+                  gitRef:
+                    default: main
+                    type: string
+                  registryPrefix:
+                    type: string
+                  type:
+                    default: CopaWorkflow
+                    enum:
+                    - CopaWorkflow
+                    type: string
+                  workflow:
+                    type: string
+                required:
+                - registryPrefix
+                - workflow
+                type: object
+              platform:
+                default: Auto
+                enum:
+                - Auto
+                - Flux
+                - ArgoCD
+                type: string
+              repository:
+                properties:
+                  baseBranch:
+                    default: main
+                    type: string
+                  branchPrefix:
+                    default: remediation/
+                    type: string
+                  credentialsSecret:
+                    default: ""
+                    type: string
+                  name:
+                    type: string
+                  owner:
+                    type: string
+                  pathPrefix:
+                    default: ""
+                    type: string
+                  provider:
+                    default: github
+                    type: string
+                required:
+                - name
+                - owner
+                type: object
+              routing:
+                default: {}
+                properties:
+                  deepAnalyst:
+                    nullable: true
+                    type: string
+                  defaultAnalyst:
+                    nullable: true
+                    type: string
+                type: object
+              sources:
+                default:
+                  excludeNamespaces: []
+                  kubescape:
+                    enabled: true
+                    posture: true
+                    postureMinimumSeverity: Medium
+                    vulnerabilities: true
+                properties:
+                  excludeNamespaces:
+                    default: []
+                    items:
+                      type: string
+                    type: array
+                  kubescape:
+                    default:
+                      enabled: true
+                      posture: true
+                      postureMinimumSeverity: Medium
+                      vulnerabilities: true
+                    properties:
+                      enabled:
+                        default: true
+                        type: boolean
+                      posture:
+                        default: true
+                        type: boolean
+                      postureMinimumSeverity:
+                        default: Medium
+                        type: string
+                      vulnerabilities:
+                        default: true
+                        type: boolean
+                    type: object
+                type: object
+            required:
+            - repository
+            type: object
+          status:
+            nullable: true
+            properties:
+              failed:
+                default: 0
+                minimum: 0.0
+                type: integer
+              message:
+                nullable: true
+                type: string
+              openPullRequests:
+                default: 0
+                minimum: 0.0
+                type: integer
+              phases:
+                additionalProperties:
+                  minimum: 0.0
+                  type: integer
+                default: {}
+                type: object
+              ready:
+                default: false
+                type: boolean
+              remediations:
+                default: 0
+                minimum: 0.0
+                type: integer
+              updatedAt:
+                nullable: true
+                type: string
+              verified:
+                default: 0
+                minimum: 0.0
+                type: integer
+              waiting:
+                default: 0
+                minimum: 0.0
+                type: integer
+            type: object
+        required:
+        - spec
+        title: RemediationPolicy
+        type: object
+    served: true
+    storage: true
+    subresources:
+      status: {}
+---
+apiVersion: apiextensions.k8s.io/v1
+kind: CustomResourceDefinition
+metadata:
+  name: findings.remediation.gucio1200.github.io
+spec:
+  group: remediation.gucio1200.github.io
+  names:
+    categories:
+    - remediator
+    kind: Finding
+    plural: findings
+    shortNames:
+    - fnd
+    singular: finding
+  scope: Namespaced
+  versions:
+  - additionalPrinterColumns:
+    - jsonPath: .spec.type
+      name: Type
+      type: string
+    - jsonPath: .spec.image.name
+      name: Image
+      type: string
+    - jsonPath: .spec.workloads[0].name
+      name: Workload
+      type: string
+    - jsonPath: .spec.severities.critical
+      name: Critical
+      type: integer
+    - jsonPath: .spec.severities.high
+      name: High
+      type: integer
+    - jsonPath: .status.failedControls
+      name: Controls
+      type: integer
+    - jsonPath: .metadata.creationTimestamp
+      name: Age
+      type: date
+    name: v1alpha1
+    schema:
+      openAPIV3Schema:
+        description: Auto-generated derived type for FindingSpec via `CustomResource`
+        properties:
+          spec:
+            properties:
+              controls:
+                default: []
+                items:
+                  properties:
+                    container:
+                      nullable: true
+                      type: string
+                    fixes:
+                      default: []
+                      items:
+                        properties:
+                          path:
+                            type: string
+                          value:
+                            default: ""
+                            type: string
+                        required:
+                        - path
+                        type: object
+                      type: array
+                    id:
+                      type: string
+                    name:
+                      type: string
+                    severity:
+                      type: string
+                  required:
+                  - id
+                  - name
+                  - severity
+                  type: object
+                type: array
+              image:
+                nullable: true
+                properties:
+                  digest:
+                    nullable: true
+                    type: string
+                  name:
+                    type: string
+                  tag:
+                    nullable: true
+                    type: string
+                required:
+                - name
+                type: object
+              severities:
+                default:
+                  critical: 0
+                  high: 0
+                  low: 0
+                  medium: 0
+                  relevantCritical: 0
+                  relevantHigh: 0
+                properties:
+                  critical:
+                    default: 0
+                    minimum: 0.0
+                    type: integer
+                  high:
+                    default: 0
+                    minimum: 0.0
+                    type: integer
+                  low:
+                    default: 0
+                    minimum: 0.0
+                    type: integer
+                  medium:
+                    default: 0
+                    minimum: 0.0
+                    type: integer
+                  relevantCritical:
+                    default: 0
+                    minimum: 0.0
+                    type: integer
+                  relevantHigh:
+                    default: 0
+                    minimum: 0.0
+                    type: integer
+                type: object
+              source:
+                type: string
+              sourceRefs:
+                default: []
+                items:
+                  properties:
+                    apiVersion:
+                      type: string
+                    kind:
+                      type: string
+                    name:
+                      type: string
+                    namespace:
+                      nullable: true
+                      type: string
+                  required:
+                  - kind
+                  - name
+                  type: object
+                type: array
+              type:
+                enum:
+                - Vulnerability
+                - Posture
+                type: string
+              workloads:
+                default: []
+                items:
+                  properties:
+                    apiVersion:
+                      type: string
+                    container:
+                      nullable: true
+                      type: string
+                    kind:
+                      type: string
+                    name:
+                      type: string
+                    namespace:
+                      type: string
+                  required:
+                  - apiVersion
+                  - kind
+                  - name
+                  - namespace
+                  type: object
+                type: array
+            required:
+            - source
+            - type
+            type: object
+          status:
+            nullable: true
+            properties:
+              failedControls:
+                default: 0
+                minimum: 0.0
+                type: integer
+              observedAt:
+                nullable: true
+                type: string
+            type: object
+        required:
+        - spec
+        title: Finding
+        type: object
+    served: true
+    storage: true
+    subresources:
+      status: {}
+---
+apiVersion: apiextensions.k8s.io/v1
+kind: CustomResourceDefinition
+metadata:
+  name: remediations.remediation.gucio1200.github.io
+spec:
+  group: remediation.gucio1200.github.io
+  names:
+    categories:
+    - remediator
+    kind: Remediation
+    plural: remediations
+    shortNames:
+    - rem
+    singular: remediation
+  scope: Namespaced
+  versions:
+  - additionalPrinterColumns:
+    - jsonPath: .spec.target.image.name
+      name: Image
+      type: string
+    - jsonPath: .spec.target.workload.name
+      name: Workload
+      type: string
+    - jsonPath: .status.phase
+      name: Phase
+      type: string
+    - jsonPath: .status.decision.action
+      name: Action
+      type: string
+    - jsonPath: .status.pullRequest
+      name: PR
+      type: integer
+    - jsonPath: .status.message
+      name: Message
+      type: string
+    - jsonPath: .status.decision.risk
+      name: Risk
+      priority: 1
+      type: string
+    - jsonPath: .status.nextEvaluation
+      name: Next
+      priority: 1
+      type: date
+    - jsonPath: .metadata.creationTimestamp
+      name: Age
+      type: date
+    name: v1alpha1
+    schema:
+      openAPIV3Schema:
+        description: Auto-generated derived type for RemediationSpec via `CustomResource`
+        properties:
+          spec:
+            properties:
+              suspend:
+                type: boolean
+              target:
+                properties:
+                  image:
+                    nullable: true
+                    properties:
+                      digest:
+                        nullable: true
+                        type: string
+                      name:
+                        type: string
+                      tag:
+                        nullable: true
+                        type: string
+                    required:
+                    - name
+                    type: object
+                  type:
+                    enum:
+                    - Image
+                    - Workload
+                    type: string
+                  workload:
+                    nullable: true
+                    properties:
+                      apiVersion:
+                        type: string
+                      container:
+                        nullable: true
+                        type: string
+                      kind:
+                        type: string
+                      name:
+                        type: string
+                      namespace:
+                        type: string
+                    required:
+                    - apiVersion
+                    - kind
+                    - name
+                    - namespace
+                    type: object
+                required:
+                - type
+                type: object
+            required:
+            - target
+            type: object
+          status:
+            nullable: true
+            properties:
+              analysis:
+                nullable: true
+                type: string
+              decision:
+                nullable: true
+                properties:
+                  action:
+                    enum:
+                    - ImageBump
+                    - ImagePatch
+                    - ChartBump
+                    - ValuesImageOverride
+                    - Hardening
+                    - NetworkPolicy
+                    - Exception
+                    - Wait
+                    - NoAction
+                    type: string
+                  analyst:
+                    nullable: true
+                    type: string
+                  option:
+                    type: string
+                  risk:
+                    enum:
+                    - Low
+                    - Medium
+                    - High
+                    type: string
+                  target:
+                    nullable: true
+                    type: string
+                required:
+                - action
+                - option
+                - risk
+                type: object
+              history:
+                default: []
+                items:
+                  properties:
+                    at:
+                      type: string
+                    message:
+                      type: string
+                    phase:
+                      type: string
+                  required:
+                  - at
+                  - phase
+                  type: object
+                type: array
+              message:
+                nullable: true
+                type: string
+              nextEvaluation:
+                nullable: true
+                type: string
+              patch:
+                nullable: true
+                type: string
+              phase:
+                enum:
+                - Pending
+                - Researching
+                - Analyzing
+                - Patching
+                - Proposing
+                - Proposed
+                - DryRun
+                - Verifying
+                - Reverting
+                - Verified
+                - Reverted
+                - Rejected
+                - Excepted
+                - Waiting
+                - Clean
+                - Unmanaged
+                - Failed
+                - null
+                nullable: true
+                type: string
+              proposal:
+                nullable: true
+                type: string
+              pullRequest:
+                minimum: 0.0
+                nullable: true
+                type: integer
+              pullRequestUrl:
+                nullable: true
+                type: string
+              rejected:
+                default: []
+                items:
+                  type: string
+                type: array
+              research:
+                nullable: true
+                type: string
+              revertPullRequest:
+                minimum: 0.0
+                nullable: true
+                type: integer
+              seed:
+                nullable: true
+                type: string
+              unobservedSince:
+                nullable: true
+                type: string
+              updatedAt:
+                nullable: true
+                type: string
+              verification:
+                nullable: true
+                type: string
+            type: object
+        required:
+        - spec
+        title: Remediation
+        type: object
+    served: true
+    storage: true
+    subresources:
+      status: {}
+---
+apiVersion: apiextensions.k8s.io/v1
+kind: CustomResourceDefinition
+metadata:
+  name: researches.remediation.gucio1200.github.io
+spec:
+  group: remediation.gucio1200.github.io
+  names:
+    categories:
+    - remediator
+    kind: Research
+    plural: researches
+    shortNames:
+    - rsch
+    singular: research
+  scope: Namespaced
+  versions:
+  - additionalPrinterColumns:
+    - jsonPath: .spec.remediation
+      name: Remediation
+      type: string
+    - jsonPath: .status.phase
+      name: Phase
+      type: string
+    - jsonPath: .status.optionCount
+      name: Options
+      type: integer
+    - jsonPath: .status.evidenceHash
+      name: Evidence
+      type: string
+    - jsonPath: .metadata.creationTimestamp
+      name: Age
+      type: date
+    name: v1alpha1
+    schema:
+      openAPIV3Schema:
+        description: Auto-generated derived type for ResearchSpec via `CustomResource`
+        properties:
+          spec:
+            properties:
+              findings:
+                default: []
+                items:
+                  type: string
+                type: array
+              rejected:
+                default: []
+                items:
+                  type: string
+                type: array
+              remediation:
+                type: string
+              seed:
+                type: string
+              target:
+                properties:
+                  image:
+                    nullable: true
+                    properties:
+                      digest:
+                        nullable: true
+                        type: string
+                      name:
+                        type: string
+                      tag:
+                        nullable: true
+                        type: string
+                    required:
+                    - name
+                    type: object
+                  type:
+                    enum:
+                    - Image
+                    - Workload
+                    type: string
+                  workload:
+                    nullable: true
+                    properties:
+                      apiVersion:
+                        type: string
+                      container:
+                        nullable: true
+                        type: string
+                      kind:
+                        type: string
+                      name:
+                        type: string
+                      namespace:
+                        type: string
+                    required:
+                    - apiVersion
+                    - kind
+                    - name
+                    - namespace
+                    type: object
+                required:
+                - type
+                type: object
+            required:
+            - remediation
+            - seed
+            - target
+            type: object
+          status:
+            nullable: true
+            properties:
+              attempts:
+                default: 0
+                minimum: 0.0
+                type: integer
+              clean:
+                default: false
+                type: boolean
+              completedAt:
+                nullable: true
+                type: string
+              evidence:
+                default:
+                  advisories: []
+                  exposure: []
+                  releases: []
+                  upstreamIssues: []
+                properties:
+                  advisories:
+                    default: []
+                    items:
+                      properties:
+                        epss:
+                          format: double
+                          nullable: true
+                          type: number
+                        fixedIn:
+                          default: []
+                          items:
+                            type: string
+                          type: array
+                        id:
+                          type: string
+                        kev:
+                          default: false
+                          type: boolean
+                        package:
+                          type: string
+                        packageType:
+                          default: ""
+                          type: string
+                        severity:
+                          type: string
+                        summary:
+                          default: ""
+                          type: string
+                        workaround:
+                          nullable: true
+                          type: string
+                      required:
+                      - id
+                      - package
+                      - severity
+                      type: object
+                    type: array
+                  baseline:
+                    nullable: true
+                    properties:
+                      fixable:
+                        default: 0
+                        minimum: 0.0
+                        type: integer
+                      kev:
+                        default: 0
+                        minimum: 0.0
+                        type: integer
+                      maxEpss:
+                        format: double
+                        nullable: true
+                        type: number
+                      maxRisk:
+                        format: double
+                        nullable: true
+                        type: number
+                      osFixable:
+                        default: 0
+                        minimum: 0.0
+                        type: integer
+                      serious:
+                        default: 0
+                        minimum: 0.0
+                        type: integer
+                    type: object
+                  exposure:
+                    default: []
+                    items:
+                      type: string
+                    type: array
+                  releases:
+                    default: []
+                    items:
+                      properties:
+                        excerpt:
+                          default: ""
+                          type: string
+                        publishedAt:
+                          nullable: true
+                          type: string
+                        tag:
+                          type: string
+                        url:
+                          default: ""
+                          type: string
+                      required:
+                      - tag
+                      type: object
+                    type: array
+                  runtime:
+                    nullable: true
+                    properties:
+                      capabilities:
+                        default: []
+                        items:
+                          type: string
+                        type: array
+                      egress:
+                        default: []
+                        items:
+                          type: string
+                        type: array
+                      execs:
+                        default: []
+                        items:
+                          type: string
+                        type: array
+                      ingress:
+                        default: []
+                        items:
+                          type: string
+                        type: array
+                      loadedPackages:
+                        default: []
+                        items:
+                          type: string
+                        type: array
+                      profileComplete:
+                        default: false
+                        type: boolean
+                      writes:
+                        default: []
+                        items:
+                          type: string
+                        type: array
+                    type: object
+                  sourceRepository:
+                    nullable: true
+                    type: string
+                  upstreamIssues:
+                    default: []
+                    items:
+                      properties:
+                        state:
+                          type: string
+                        title:
+                          type: string
+                        url:
+                          type: string
+                      required:
+                      - state
+                      - title
+                      - url
+                      type: object
+                    type: array
+                  workload:
+                    nullable: true
+                    properties:
+                      hostAccess:
+                        default: false
+                        type: boolean
+                      kind:
+                        type: string
+                      privileged:
+                        default: false
+                        type: boolean
+                      replicas:
+                        default: 0
+                        minimum: 0.0
+                        type: integer
+                      stateful:
+                        default: false
+                        type: boolean
+                      volumes:
+                        default: []
+                        items:
+                          type: string
+                        type: array
+                    required:
+                    - kind
+                    type: object
+                type: object
+              evidenceHash:
+                nullable: true
+                type: string
+              locations:
+                default: []
+                items:
+                  properties:
+                    chart:
+                      nullable: true
+                      properties:
+                        name:
+                          type: string
+                        repository:
+                          type: string
+                        sourcePath:
+                          nullable: true
+                          type: string
+                        version:
+                          type: string
+                      required:
+                      - name
+                      - repository
+                      - version
+                      type: object
+                    form:
+                      enum:
+                      - ImageInline
+                      - ImageSplit
+                      - HelmValues
+                      - Manifest
+                      - ChartDefault
+                      type: string
+                    owner:
+                      nullable: true
+                      properties:
+                        apiVersion:
+                          type: string
+                        kind:
+                          type: string
+                        name:
+                          type: string
+                        namespace:
+                          nullable: true
+                          type: string
+                      required:
+                      - kind
+                      - name
+                      type: object
+                    path:
+                      type: string
+                    platform:
+                      type: string
+                    valuesPath:
+                      nullable: true
+                      type: string
+                  required:
+                  - form
+                  - path
+                  - platform
+                  type: object
+                type: array
+              message:
+                nullable: true
+                type: string
+              observedGeneration:
+                format: int64
+                nullable: true
+                type: integer
+              optionCount:
+                default: 0
+                minimum: 0.0
+                type: integer
+              options:
+                default: []
+                items:
+                  properties:
+                    action:
+                      enum:
+                      - ImageBump
+                      - ImagePatch
+                      - ChartBump
+                      - ValuesImageOverride
+                      - Hardening
+                      - NetworkPolicy
+                      - Exception
+                      - Wait
+                      - NoAction
+                      type: string
+                    base:
+                      nullable: true
+                      properties:
+                        digest:
+                          nullable: true
+                          type: string
+                        name:
+                          type: string
+                        tag:
+                          nullable: true
+                          type: string
+                      required:
+                      - name
+                      type: object
+                    changes:
+                      default: []
+                      items:
+                        properties:
+                          document:
+                            nullable: true
+                            type: string
+                          file:
+                            type: string
+                          key:
+                            type: string
+                          reason:
+                            type: string
+                          value:
+                            type: string
+                        required:
+                        - file
+                        - key
+                        - value
+                        type: object
+                      type: array
+                    chartVersion:
+                      nullable: true
+                      type: string
+                    id:
+                      type: string
+                    notes:
+                      default: []
+                      items:
+                        type: string
+                      type: array
+                    rank:
+                      default: 0
+                      minimum: 0.0
+                      type: integer
+                    requiresAnalyst:
+                      default: false
+                      type: boolean
+                    scan:
+                      nullable: true
+                      properties:
+                        fixable:
+                          default: 0
+                          minimum: 0.0
+                          type: integer
+                        kev:
+                          default: 0
+                          minimum: 0.0
+                          type: integer
+                        maxEpss:
+                          format: double
+                          nullable: true
+                          type: number
+                        maxRisk:
+                          format: double
+                          nullable: true
+                          type: number
+                        osFixable:
+                          default: 0
+                          minimum: 0.0
+                          type: integer
+                        serious:
+                          default: 0
+                          minimum: 0.0
+                          type: integer
+                      type: object
+                    target:
+                      nullable: true
+                      properties:
+                        digest:
+                          nullable: true
+                          type: string
+                        name:
+                          type: string
+                        tag:
+                          nullable: true
+                          type: string
+                      required:
+                      - name
+                      type: object
+                  required:
+                  - action
+                  - id
+                  type: object
+                type: array
+              phase:
+                default: Pending
+                enum:
+                - Pending
+                - Running
+                - Completed
+                - Failed
+                type: string
+            type: object
+        required:
+        - spec
+        title: Research
+        type: object
+    served: true
+    storage: true
+    subresources:
+      status: {}
+---
+apiVersion: apiextensions.k8s.io/v1
+kind: CustomResourceDefinition
+metadata:
+  name: analyses.remediation.gucio1200.github.io
+spec:
+  group: remediation.gucio1200.github.io
+  names:
+    categories:
+    - remediator
+    kind: Analysis
+    plural: analyses
+    shortNames:
+    - anl
+    singular: analysis
+  scope: Namespaced
+  versions:
+  - additionalPrinterColumns:
+    - jsonPath: .spec.remediation
+      name: Remediation
+      type: string
+    - jsonPath: .status.phase
+      name: Phase
+      type: string
+    - jsonPath: .status.decision.action
+      name: Action
+      type: string
+    - jsonPath: .status.decision.risk
+      name: Risk
+      type: string
+    - jsonPath: .status.analyst
+      name: Analyst
+      type: string
+    - jsonPath: .metadata.creationTimestamp
+      name: Age
+      type: date
+    name: v1alpha1
+    schema:
+      openAPIV3Schema:
+        description: Auto-generated derived type for AnalysisSpec via `CustomResource`
+        properties:
+          spec:
+            properties:
+              evidenceHash:
+                type: string
+              remediation:
+                type: string
+              research:
+                type: string
+            required:
+            - evidenceHash
+            - remediation
+            - research
+            type: object
+          status:
+            nullable: true
+            properties:
+              analyst:
+                nullable: true
+                type: string
+              attempts:
+                default: 0
+                minimum: 0.0
+                type: integer
+              completedAt:
+                nullable: true
+                type: string
+              decision:
+                nullable: true
+                properties:
+                  action:
+                    enum:
+                    - ImageBump
+                    - ImagePatch
+                    - ChartBump
+                    - ValuesImageOverride
+                    - Hardening
+                    - NetworkPolicy
+                    - Exception
+                    - Wait
+                    - NoAction
+                    type: string
+                  breakingChanges:
+                    default: []
+                    items:
+                      type: string
+                    type: array
+                  changes:
+                    default: []
+                    items:
+                      properties:
+                        document:
+                          nullable: true
+                          type: string
+                        file:
+                          type: string
+                        key:
+                          type: string
+                        reason:
+                          type: string
+                        value:
+                          type: string
+                      required:
+                      - file
+                      - key
+                      - value
+                      type: object
+                    type: array
+                  evidence:
+                    default: []
+                    items:
+                      type: string
+                    type: array
+                  exceptionDays:
+                    minimum: 0.0
+                    nullable: true
+                    type: integer
+                  justification:
+                    nullable: true
+                    type: string
+                  option:
+                    type: string
+                  rationale:
+                    type: string
+                  risk:
+                    enum:
+                    - Low
+                    - Medium
+                    - High
+                    type: string
+                  summary:
+                    default: ""
+                    type: string
+                  upgradeNotes:
+                    default: []
+                    items:
+                      type: string
+                    type: array
+                required:
+                - action
+                - option
+                - rationale
+                - risk
+                type: object
+              message:
+                nullable: true
+                type: string
+              model:
+                nullable: true
+                type: string
+              observedGeneration:
+                format: int64
+                nullable: true
+                type: integer
+              phase:
+                default: Pending
+                enum:
+                - Pending
+                - Running
+                - Completed
+                - Failed
+                type: string
+            type: object
+        required:
+        - spec
+        title: Analysis
+        type: object
+    served: true
+    storage: true
+    subresources:
+      status: {}
+---
+apiVersion: apiextensions.k8s.io/v1
+kind: CustomResourceDefinition
+metadata:
+  name: patches.remediation.gucio1200.github.io
+spec:
+  group: remediation.gucio1200.github.io
+  names:
+    categories:
+    - remediator
+    kind: Patch
+    plural: patches
+    shortNames:
+    - rpatch
+    singular: patch
+  scope: Namespaced
+  versions:
+  - additionalPrinterColumns:
+    - jsonPath: .spec.remediation
+      name: Remediation
+      type: string
+    - jsonPath: .spec.target
+      name: Target
+      type: string
+    - jsonPath: .status.phase
+      name: Phase
+      type: string
+    - jsonPath: .status.runUrl
+      name: Run
+      priority: 1
+      type: string
+    - jsonPath: .metadata.creationTimestamp
+      name: Age
+      type: date
+    name: v1alpha1
+    schema:
+      openAPIV3Schema:
+        description: Auto-generated derived type for PatchSpec via `CustomResource`
+        properties:
+          spec:
+            properties:
+              base:
+                properties:
+                  digest:
+                    nullable: true
+                    type: string
+                  name:
+                    type: string
+                  tag:
+                    nullable: true
+                    type: string
+                required:
+                - name
+                type: object
+              remediation:
+                type: string
+              target:
+                type: string
+            required:
+            - base
+            - remediation
+            - target
+            type: object
+          status:
+            nullable: true
+            properties:
+              completedAt:
+                nullable: true
+                type: string
+              dispatchedAt:
+                nullable: true
+                type: string
+              message:
+                nullable: true
+                type: string
+              observedGeneration:
+                format: int64
+                nullable: true
+                type: integer
+              patched:
+                nullable: true
+                properties:
+                  digest:
+                    nullable: true
+                    type: string
+                  name:
+                    type: string
+                  tag:
+                    nullable: true
+                    type: string
+                required:
+                - name
+                type: object
+              phase:
+                default: Pending
+                enum:
+                - Pending
+                - Dispatched
+                - Running
+                - Succeeded
+                - NothingToPatch
+                - Failed
+                type: string
+              runId:
+                minimum: 0.0
+                nullable: true
+                type: integer
+              runUrl:
+                nullable: true
+                type: string
+              scan:
+                nullable: true
+                properties:
+                  fixable:
+                    default: 0
+                    minimum: 0.0
+                    type: integer
+                  kev:
+                    default: 0
+                    minimum: 0.0
+                    type: integer
+                  maxEpss:
+                    format: double
+                    nullable: true
+                    type: number
+                  maxRisk:
+                    format: double
+                    nullable: true
+                    type: number
+                  osFixable:
+                    default: 0
+                    minimum: 0.0
+                    type: integer
+                  serious:
+                    default: 0
+                    minimum: 0.0
+                    type: integer
+                type: object
+            type: object
+        required:
+        - spec
+        title: Patch
+        type: object
+    served: true
+    storage: true
+    subresources:
+      status: {}
+---
+apiVersion: apiextensions.k8s.io/v1
+kind: CustomResourceDefinition
+metadata:
+  name: proposals.remediation.gucio1200.github.io
+spec:
+  group: remediation.gucio1200.github.io
+  names:
+    categories:
+    - remediator
+    kind: Proposal
+    plural: proposals
+    shortNames:
+    - prop
+    singular: proposal
+  scope: Namespaced
+  versions:
+  - additionalPrinterColumns:
+    - jsonPath: .spec.action
+      name: Action
+      type: string
+    - jsonPath: .status.phase
+      name: Phase
+      type: string
+    - jsonPath: .status.pullRequest.number
+      name: PR
+      type: integer
+    - jsonPath: .status.pullRequest.checks
+      name: Checks
+      type: string
+    - jsonPath: .spec.title
+      name: Title
+      type: string
+    - jsonPath: .status.pullRequest.url
+      name: URL
+      priority: 1
+      type: string
+    - jsonPath: .metadata.creationTimestamp
+      name: Age
+      type: date
+    name: v1alpha1
+    schema:
+      openAPIV3Schema:
+        description: Auto-generated derived type for ProposalSpec via `CustomResource`
+        properties:
+          spec:
+            properties:
+              action:
+                enum:
+                - ImageBump
+                - ImagePatch
+                - ChartBump
+                - ValuesImageOverride
+                - Hardening
+                - NetworkPolicy
+                - Exception
+                - Wait
+                - NoAction
+                type: string
+              body:
+                type: string
+              branch:
+                type: string
+              changes:
+                default: []
+                items:
+                  properties:
+                    document:
+                      nullable: true
+                      type: string
+                    file:
+                      type: string
+                    key:
+                      type: string
+                    reason:
+                      type: string
+                    value:
+                      type: string
+                  required:
+                  - file
+                  - key
+                  - value
+                  type: object
+                type: array
+              dryRun:
+                default: false
+                type: boolean
+              files:
+                default: []
+                items:
+                  properties:
+                    content:
+                      nullable: true
+                      type: string
+                    path:
+                      type: string
+                  required:
+                  - path
+                  type: object
+                type: array
+              labels:
+                default: []
+                items:
+                  type: string
+                type: array
+              remediation:
+                type: string
+              replacements:
+                default: []
+                items:
+                  properties:
+                    count:
+                      default: 1
+                      minimum: 0.0
+                      type: integer
+                    file:
+                      type: string
+                    find:
+                      type: string
+                    replace:
+                      type: string
+                  required:
+                  - file
+                  - find
+                  - replace
+                  type: object
+                type: array
+              revertOf:
+                minimum: 0.0
+                nullable: true
+                type: integer
+              title:
+                type: string
+            required:
+            - action
+            - body
+            - branch
+            - remediation
+            - title
+            type: object
+          status:
+            nullable: true
+            properties:
+              diff:
+                nullable: true
+                type: string
+              gate:
+                default: []
+                items:
+                  properties:
+                    message:
+                      type: string
+                    name:
+                      type: string
+                    passed:
+                      type: boolean
+                  required:
+                  - name
+                  - passed
+                  type: object
+                type: array
+              message:
+                nullable: true
+                type: string
+              observedGeneration:
+                format: int64
+                nullable: true
+                type: integer
+              phase:
+                default: Pending
+                enum:
+                - Pending
+                - Gated
+                - Blocked
+                - DryRun
+                - Draft
+                - Open
+                - Merged
+                - Closed
+                - Failed
+                type: string
+              pullRequest:
+                nullable: true
+                properties:
+                  checks:
+                    default: ""
+                    type: string
+                  headSha:
+                    default: ""
+                    type: string
+                  mergedSha:
+                    nullable: true
+                    type: string
+                  number:
+                    minimum: 0.0
+                    type: integer
+                  url:
+                    type: string
+                required:
+                - number
+                - url
+                type: object
+              updatedAt:
+                nullable: true
+                type: string
+            type: object
+        required:
+        - spec
+        title: Proposal
+        type: object
+    served: true
+    storage: true
+    subresources:
+      status: {}
+---
+apiVersion: apiextensions.k8s.io/v1
+kind: CustomResourceDefinition
+metadata:
+  name: verifications.remediation.gucio1200.github.io
+spec:
+  group: remediation.gucio1200.github.io
+  names:
+    categories:
+    - remediator
+    kind: Verification
+    plural: verifications
+    shortNames:
+    - rver
+    singular: verification
+  scope: Namespaced
+  versions:
+  - additionalPrinterColumns:
+    - jsonPath: .spec.remediation
+      name: Remediation
+      type: string
+    - jsonPath: .status.phase
+      name: Phase
+      type: string
+    - jsonPath: .status.message
+      name: Message
+      priority: 1
+      type: string
+    - jsonPath: .metadata.creationTimestamp
+      name: Age
+      type: date
+    name: v1alpha1
+    schema:
+      openAPIV3Schema:
+        description: Auto-generated derived type for VerificationSpec via `CustomResource`
+        properties:
+          spec:
+            properties:
+              deadlineMinutes:
+                default: 0
+                minimum: 0.0
+                type: integer
+              expectedImages:
+                default: []
+                items:
+                  properties:
+                    digest:
+                      nullable: true
+                      type: string
+                    name:
+                      type: string
+                    tag:
+                      nullable: true
+                      type: string
+                  required:
+                  - name
+                  type: object
+                type: array
+              mergedSha:
+                type: string
+              proposal:
+                type: string
+              remediation:
+                type: string
+              workloads:
+                default: []
+                items:
+                  properties:
+                    apiVersion:
+                      type: string
+                    container:
+                      nullable: true
+                      type: string
+                    kind:
+                      type: string
+                    name:
+                      type: string
+                    namespace:
+                      type: string
+                  required:
+                  - apiVersion
+                  - kind
+                  - name
+                  - namespace
+                  type: object
+                type: array
+            required:
+            - mergedSha
+            - proposal
+            - remediation
+            type: object
+          status:
+            nullable: true
+            properties:
+              checks:
+                default: []
+                items:
+                  properties:
+                    message:
+                      type: string
+                    name:
+                      type: string
+                    passed:
+                      type: boolean
+                  required:
+                  - name
+                  - passed
+                  type: object
+                type: array
+              completedAt:
+                nullable: true
+                type: string
+              message:
+                nullable: true
+                type: string
+              observedGeneration:
+                format: int64
+                nullable: true
+                type: integer
+              phase:
+                default: Pending
+                enum:
+                - Pending
+                - Running
+                - Passed
+                - Failed
+                type: string
+              revertProposal:
+                nullable: true
+                type: string
+              startedAt:
+                nullable: true
+                type: string
+            type: object
+        required:
+        - spec
+        title: Verification
+        type: object
+    served: true
+    storage: true
+    subresources:
+      status: {}

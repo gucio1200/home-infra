@@ -1,0 +1,10 @@
+remediator {{ include "remediator.image" . }} runs in namespace {{ .Release.Namespace }} and reads the RemediationPolicy {{ .Values.policyName }}.
+{{- if not .Values.policy }}
+
+No policy was rendered by this release. Create the RemediationPolicy {{ .Values.policyName }} in {{ .Release.Namespace }}; the operator waits for it.
+{{- end }}
+
+Status:
+  kubectl get remediator -n {{ .Release.Namespace }}
+  kubectl get rem -n {{ .Release.Namespace }}
+  kubectl describe rem -n {{ .Release.Namespace }} <name>

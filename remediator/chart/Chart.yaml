@@ -1,0 +1,9 @@
+apiVersion: v2
+name: remediator
+description: Turns Kubescape findings into reviewed GitOps pull requests
+type: application
+version: 0.1.0
+appVersion: 0.1.0
+home: https://github.com/gucio1200/home-infra/tree/main/remediator
+sources:
+  - https://github.com/gucio1200/home-infra/tree/main/remediator

@@ -1,0 +1,16 @@
+{{- if .Values.dashboard.enabled }}
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{ include "remediator.fullname" . }}-dashboard
+  labels:
+    {{- include "remediator.labels" . | nindent 4 }}
+    grafana_dashboard: "1"
+  {{- with .Values.dashboard.annotations }}
+  annotations:
+    {{- toYaml . | nindent 4 }}
+  {{- end }}
+data:
+  remediator.json: |-
+    {{- .Files.Get "dashboards/remediator.json" | nindent 4 }}
+{{- end }}

@@ -1,0 +1,157 @@
+---
+name: Remediator
+
+on:
+  push:
+    branches:
+      - main
+    paths:
+      - remediator/**
+      - .github/workflows/remediator.yaml
+  pull_request:
+    branches:
+      - main
+    paths:
+      - remediator/**
+      - .github/workflows/remediator.yaml
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+permissions:
+  contents: read
+
+env:
+  # renovate: depName=sigstore/cosign datasource=github-releases extractVersion=^v(?<version>.*)$
+  COSIGN_VERSION: "3.1.6"
+  # renovate: depName=helm/helm datasource=github-releases extractVersion=^v(?<version>.*)$
+  HELM_VERSION: "4.3.3"
+
+jobs:
+  test:
+    name: Test
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: read
+    container:
+      image: rust:1.100.1-alpine3.24@sha256:18f976945a72e7862f00f6aa3b3c96e4abb0db4316dbb098498b0eb1b936c915
+    steps:
+      - name: Install build dependencies
+        run: apk add --no-cache musl-dev build-base cmake perl clang
+
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Run tests
+        working-directory: remediator
+        run: cargo test --locked
+
+      - name: Check chart CRDs
+        working-directory: remediator
+        run: |
+          cargo run --locked --quiet -- crds > "${RUNNER_TEMP}/remediation.yaml"
+          if ! diff -u chart/crds/remediation.yaml "${RUNNER_TEMP}/remediation.yaml"; then
+            echo "::error file=remediator/chart/crds/remediation.yaml::CRDs are out of date; regenerate them with: cargo run -- crds > chart/crds/remediation.yaml"
+            exit 1
+          fi
+
+  publish:
+    if: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' }}
+    needs: test
+    name: Publish
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    permissions:
+      contents: read
+      packages: write
+      id-token: write
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Name artifacts
+        id: names
+        env:
+          OWNER: ${{ github.repository_owner }}
+        run: |
+          owner="${OWNER,,}"
+          {
+            echo "image=ghcr.io/${owner}/remediator"
+            echo "charts=oci://ghcr.io/${owner}/charts"
+            echo "tag=${GITHUB_SHA::7}"
+          } >> "${GITHUB_OUTPUT}"
+
+      - name: Set up Buildx
+        uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+
+      - name: Log in to GHCR
+        uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ github.token }}
+
+      - name: Build and push image
+        id: build
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: remediator
+          push: true
+          tags: |
+            ${{ steps.names.outputs.image }}:${{ steps.names.outputs.tag }}
+            ${{ steps.names.outputs.image }}:main
+          labels: |
+            org.opencontainers.image.title=remediator
+            org.opencontainers.image.source=${{ github.server_url }}/${{ github.repository }}
+            org.opencontainers.image.revision=${{ github.sha }}
+
+      - name: Install cosign
+        uses: sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab # v4.1.4
+        with:
+          cosign-release: v${{ env.COSIGN_VERSION }}
+
+      - name: Sign image
+        env:
+          IMAGE: ${{ steps.names.outputs.image }}
+          DIGEST: ${{ steps.build.outputs.digest }}
+        run: cosign sign --yes "${IMAGE}@${DIGEST}"
+
+      - name: Install Helm
+        uses: azure/setup-helm@2f5e7bc67f1f9972ab16657bb795f36d8f04de0e # v5.1.0
+        with:
+          version: v${{ env.HELM_VERSION }}
+
+      - name: Package chart
+        env:
+          IMAGE: ${{ steps.names.outputs.image }}
+          TAG: ${{ steps.names.outputs.tag }}
+          DIGEST: ${{ steps.build.outputs.digest }}
+        run: |
+          yq -i '.image.repository = strenv(IMAGE) | .image.digest = strenv(DIGEST)' remediator/chart/values.yaml
+          helm lint remediator/chart
+          helm package remediator/chart --app-version "${TAG}" --destination "${RUNNER_TEMP}/chart"
+
+      - name: Push and sign chart
+        env:
+          CHARTS: ${{ steps.names.outputs.charts }}
+          REGISTRY_USER: ${{ github.actor }}
+          REGISTRY_TOKEN: ${{ github.token }}
+        run: |
+          printf '%s' "${REGISTRY_TOKEN}" | helm registry login ghcr.io --username "${REGISTRY_USER}" --password-stdin
+          helm push "${RUNNER_TEMP}"/chart/remediator-*.tgz "${CHARTS}" 2>&1 | tee "${RUNNER_TEMP}/push.log"
+          reference="$(awk '/^Pushed:/ {print $2}' "${RUNNER_TEMP}/push.log")"
+          digest="$(awk '/^Digest:/ {print $2}' "${RUNNER_TEMP}/push.log")"
+          if [[ -z "${reference}" || ! "${digest}" =~ ^sha256:[a-f0-9]{64}$ ]]; then
+            echo "::error::helm push printed no chart reference or digest."
+            exit 1
+          fi
+          cosign sign --yes "${reference%:*}@${digest}"

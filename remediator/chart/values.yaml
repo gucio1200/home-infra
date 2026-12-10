@@ -1,0 +1,55 @@
+image:
+  repository: ghcr.io/gucio1200/remediator
+  tag: ""
+  digest: ""
+  pullPolicy: IfNotPresent
+
+imagePullSecrets: []
+nameOverride: ""
+fullnameOverride: ""
+
+policyName: default
+policy: {}
+secrets: []
+
+controllers: []
+logLevel: info
+extraEnv: []
+
+exceptions:
+  enabled: false
+
+serviceAccount:
+  create: true
+  name: ""
+  annotations: {}
+
+podAnnotations: {}
+podLabels: {}
+
+resources:
+  requests:
+    cpu: 100m
+    memory: 1Gi
+  limits:
+    memory: 6Gi
+
+storage:
+  tmpSizeLimit: 16Gi
+  cacheSizeLimit: 16Gi
+
+metrics:
+  port: 8080
+  serviceMonitor:
+    enabled: false
+    interval: 1m
+    labels: {}
+
+dashboard:
+  enabled: false
+  annotations: {}
+
+priorityClassName: ""
+nodeSelector: {}
+tolerations: []
+affinity: {}

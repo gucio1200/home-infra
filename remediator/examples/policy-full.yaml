@@ -1,0 +1,64 @@
+apiVersion: remediation.gucio1200.github.io/v1alpha1
+kind: RemediationPolicy
+metadata:
+  name: default
+spec:
+  dryRun: false
+  repository:
+    provider: github
+    owner: example
+    name: gitops
+    baseBranch: main
+    pathPrefix: k8s/
+    branchPrefix: remediation/
+    credentialsSecret: remediator-github
+  platform: Auto
+  sources:
+    kubescape:
+      enabled: true
+      vulnerabilities: true
+      posture: true
+      postureMinimumSeverity: High
+    excludeNamespaces:
+      - kube-system
+  actions:
+    imageBump: Propose
+    imagePatch: Propose
+    chartBump: Propose
+    valuesImageOverride: Propose
+    hardening: Propose
+    networkPolicy: DryRun
+    exception: DryRun
+  patching:
+    type: CopaWorkflow
+    registryPrefix: ghcr.io/example/patched
+    workflow: copa-patch.yaml
+    gitRef: main
+  analysts:
+    - name: litellm
+      type: OpenAI
+      endpoint: http://litellm.litellm.svc.cluster.local:4000/v1
+      model: remediator
+      credentials:
+        name: remediator-litellm
+        key: api-key
+      timeoutSeconds: 300
+    - name: kagent
+      type: Kagent
+      endpoint: http://kagent-controller.kagent.svc.cluster.local:8083/api/a2a/kagent/cve-analyst/
+      timeoutSeconds: 600
+  routing:
+    defaultAnalyst: litellm
+    deepAnalyst: kagent
+  limits:
+    maxOpenPullRequests: 3
+    evaluationIntervalHours: 24
+    scanTimeoutSeconds: 900
+    verificationMinutes: 30
+    exceptionMaxDays: 14
+    patchTimeoutMinutes: 60
+  notifications:
+    - type: Discord
+      secret:
+        name: remediator-discord
+        key: webhook-url

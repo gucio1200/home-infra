@@ -1,0 +1,9 @@
+apiVersion: remediation.gucio1200.github.io/v1alpha1
+kind: RemediationPolicy
+metadata:
+  name: default
+spec:
+  repository:
+    owner: example
+    name: gitops
+    credentialsSecret: remediator-github
