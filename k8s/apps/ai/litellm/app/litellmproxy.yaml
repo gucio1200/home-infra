@@ -106,6 +106,8 @@ spec:
     model_group_retry_policy:
       ha-assist:
         DefaultRetries: 0
+      remediator:
+        DefaultRetries: 0
   callbacks:
     callbacks:
       - prometheus
