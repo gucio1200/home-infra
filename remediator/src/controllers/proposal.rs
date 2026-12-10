@@ -527,7 +527,7 @@ impl Render for Kustomize {
 }
 
 fn environmental(error: &anyhow::Error) -> bool {
-    error.chain().any(|cause| cause.is::<std::io::Error>() || cause.is::<tokio::time::error::Elapsed>() || cause.to_string().contains(" timed out after "))
+    error.chain().any(|cause| cause.is::<std::io::Error>() || cause.is::<tokio::time::error::Elapsed>())
 }
 
 fn write_tree(root: &Path, files: &Files) -> Result<()> {
@@ -1122,9 +1122,11 @@ mod tests {
         let missing = anyhow::Error::new(std::io::Error::from(std::io::ErrorKind::NotFound)).context("run kustomize");
         assert!(environmental(&missing));
         let elapsed = tokio::time::timeout(Duration::ZERO, std::future::pending::<()>()).await.unwrap_err();
-        assert!(environmental(&anyhow::Error::new(elapsed).context("kustomize build stopped")));
-        assert!(environmental(&anyhow::anyhow!("kustomize build timed out after 120s")));
+        assert!(environmental(&anyhow::Error::new(elapsed).context("kustomize build timed out after 120s")));
+        let killed = std::io::Error::new(std::io::ErrorKind::Interrupted, "kustomize build was stopped by signal 9");
+        assert!(environmental(&anyhow::Error::new(killed)));
         assert!(!environmental(&anyhow::anyhow!("kustomize build failed: accumulating resources: missing.yaml not found")));
+        assert!(!environmental(&anyhow::anyhow!("kustomize build failed: fetching https://example.com: request timed out after 30s")));
     }
 
     #[test]

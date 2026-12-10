@@ -1,9 +1,10 @@
 use std::collections::BTreeSet;
 use std::path::{Component, Path, PathBuf};
+use std::os::unix::process::ExitStatusExt;
 use std::process::{ExitStatus, Stdio};
 use std::time::Duration;
 
-use anyhow::{Context as _, Result, anyhow, bail};
+use anyhow::{Context as _, Result, bail};
 use serde_json::Value;
 use tokio::process::Command;
 
@@ -249,10 +250,13 @@ async fn run(binary: &Path, args: &[String], env: &[(&str, PathBuf)], timeout: D
     for (name, value) in env {
         command.env(name, value);
     }
-    let output = tokio::time::timeout(timeout, command.output())
-        .await
-        .map_err(|_| anyhow!("{what} timed out after {}s", timeout.as_secs()))?
-        .with_context(|| format!("could not run {}", binary.display()))?;
+    let output = match tokio::time::timeout(timeout, command.output()).await {
+        Ok(output) => output.with_context(|| format!("could not run {}", binary.display()))?,
+        Err(elapsed) => return Err(anyhow::Error::new(elapsed).context(format!("{what} timed out after {}s", timeout.as_secs()))),
+    };
+    if let Some(signal) = output.status.signal() {
+        return Err(std::io::Error::new(std::io::ErrorKind::Interrupted, format!("{what} was stopped by signal {signal}")).into());
+    }
     if !output.status.success() {
         bail!("{what} failed: {}", error_tail(&String::from_utf8_lossy(&output.stderr), output.status));
     }
@@ -274,14 +278,30 @@ fn error_tail(stderr: &str, status: ExitStatus) -> String {
 
 #[cfg(test)]
 mod tests {
-    use std::os::unix::process::ExitStatusExt;
-
     use serde_json::json;
 
     use super::*;
 
     fn chart(name: &str, version: &str, repository: &str) -> ChartRef {
         ChartRef { name: name.into(), version: version.into(), repository: repository.into(), source_path: None }
+    }
+
+    fn shell(script: &str) -> Vec<String> {
+        vec!["-c".into(), script.into()]
+    }
+
+    #[tokio::test]
+    async fn killed_and_slow_tools_keep_their_cause() {
+        let killed = run(Path::new("/bin/sh"), &shell("kill -9 $$"), &[], Duration::from_secs(10), "kustomize build").await.unwrap_err();
+        let cause = killed.downcast_ref::<std::io::Error>().expect("an io error");
+        assert_eq!(cause.kind(), std::io::ErrorKind::Interrupted);
+        assert_eq!(killed.to_string(), "kustomize build was stopped by signal 9");
+        let slow = run(Path::new("/bin/sh"), &shell("sleep 5"), &[], Duration::from_millis(100), "kustomize build").await.unwrap_err();
+        assert!(slow.chain().any(|cause| cause.is::<tokio::time::error::Elapsed>()));
+        assert_eq!(slow.to_string(), "kustomize build timed out after 0s");
+        let failed = run(Path::new("/bin/sh"), &shell("echo broken >&2; exit 1"), &[], Duration::from_secs(10), "kustomize build").await.unwrap_err();
+        assert!(failed.chain().all(|cause| !cause.is::<std::io::Error>() && !cause.is::<tokio::time::error::Elapsed>()));
+        assert_eq!(failed.to_string(), "kustomize build failed: broken");
     }
 
     #[test]

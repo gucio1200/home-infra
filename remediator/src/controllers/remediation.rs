@@ -443,6 +443,7 @@ impl<'a> Orchestrator<'a> {
             },
             status: None,
         };
+        self.clear_failed_proposal(&self.name).await?;
         self.ctx.apply(&proposal).await?;
         self.status.proposal = Some(self.name.clone());
         self.transition(Phase::Proposing, if dry_run { "Checking the change (dry run)" } else { "Checking the change before opening a pull request" });
@@ -559,9 +560,21 @@ impl<'a> Orchestrator<'a> {
                 self.settle(policy, Phase::Rejected, format!("{pull} was closed, option {chosen} will not be proposed again"));
             }
             ProposalPhase::Failed => self.settle(policy, Phase::Failed, if reason.is_empty() { "The pull request failed".into() } else { reason }),
+            _ if !reason.is_empty() => self.transition(self.phase(), reason),
             _ => {}
         }
         Ok(None)
+    }
+
+    async fn clear_failed_proposal(&self, name: &str) -> Result<()> {
+        let api = self.ctx.api::<Proposal>();
+        if let Some(existing) = api.get_opt(name).await? {
+            let failed = existing.status.as_ref().is_some_and(|status| status.phase == ProposalPhase::Failed && current(&existing, status.observed_generation));
+            if failed {
+                api.delete(name, &DeleteParams::default()).await?;
+            }
+        }
+        Ok(())
     }
 
     async fn verifying(&mut self, policy: &RemediationPolicy) -> Result<Option<Duration>> {
@@ -594,6 +607,7 @@ impl<'a> Orchestrator<'a> {
                     },
                     status: None,
                 };
+                self.clear_failed_proposal(&format!("{}-revert", self.name)).await?;
                 self.ctx.apply(&revert).await?;
                 self.reject(&self.chosen());
                 self.status.revert_pull_request = None;
