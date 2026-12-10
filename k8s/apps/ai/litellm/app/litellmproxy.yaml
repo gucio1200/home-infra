@@ -100,6 +100,9 @@ spec:
           - gemini-4-argon
       - llm-vision:
           - claude-haiku-5-5
+      - remediator:
+          - gemini-4-argon
+          - gpt-6-luna
     model_group_retry_policy:
       ha-assist:
         DefaultRetries: 0
