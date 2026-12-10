@@ -10,6 +10,7 @@ pub mod verification;
 use std::sync::Arc;
 use std::time::Duration;
 
+use anyhow::bail;
 use kube::ResourceExt;
 use kube::runtime::controller::Action;
 use tracing::{info, warn};
@@ -23,25 +24,28 @@ pub fn error_policy<K: ResourceExt>(object: Arc<K>, error: &Error, _ctx: Arc<Con
     Action::requeue(Duration::from_secs(120))
 }
 
-pub async fn run(ctx: Arc<Context>) {
+pub async fn run(ctx: Arc<Context>) -> anyhow::Result<()> {
     let mut tasks = tokio::task::JoinSet::new();
     for name in ALL.into_iter().filter(|name| ctx.settings.enabled(name)) {
         info!(controller = name, "starting");
         let ctx = ctx.clone();
-        match name {
-            "sources" => tasks.spawn(sources::run(ctx)),
-            "policy" => tasks.spawn(policy::run(ctx)),
-            "remediation" => tasks.spawn(remediation::run(ctx)),
-            "research" => tasks.spawn(research::run(ctx)),
-            "analysis" => tasks.spawn(analysis::run(ctx)),
-            "patch" => tasks.spawn(patch::run(ctx)),
-            "proposal" => tasks.spawn(proposal::run(ctx)),
-            _ => tasks.spawn(verification::run(ctx)),
-        };
+        tasks.spawn(async move {
+            match name {
+                "sources" => sources::run(ctx).await,
+                "policy" => policy::run(ctx).await,
+                "remediation" => remediation::run(ctx).await,
+                "research" => research::run(ctx).await,
+                "analysis" => analysis::run(ctx).await,
+                "patch" => patch::run(ctx).await,
+                "proposal" => proposal::run(ctx).await,
+                _ => verification::run(ctx).await,
+            }
+            name
+        });
     }
-    while let Some(result) = tasks.join_next().await {
-        if let Err(error) = result {
-            warn!(error = %error, "controller stopped");
-        }
+    match tasks.join_next().await {
+        Some(Ok(name)) => bail!("the {name} controller stopped"),
+        Some(Err(error)) => bail!("a controller stopped: {error}"),
+        None => Ok(()),
     }
 }

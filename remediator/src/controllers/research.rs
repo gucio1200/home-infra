@@ -12,6 +12,7 @@ use crate::context::{Context, Error, current, now};
 use crate::research;
 
 const STARTED: &str = "Collecting evidence";
+const ATTEMPTS: u32 = 5;
 
 pub async fn run(ctx: Arc<Context>) {
     Controller::new(ctx.api::<Research>(), watcher::Config::default())
@@ -54,16 +55,42 @@ async fn refresh(ctx: &Context, cached: &Research) -> anyhow::Result<Action> {
         return Ok(Action::await_change());
     };
     let generation = object.metadata.generation;
-    let running = started(generation);
-    if object.status.as_ref() != Some(&running) {
-        ctx.apply_status::<Research, _>(&name, &running).await?;
-    }
-    let mut status = research::investigate(ctx, &object).await?;
+    let attempts = match object.status.as_ref() {
+        Some(status) if status.phase == StepPhase::Running && status.observed_generation == generation => status.attempts,
+        _ => {
+            ctx.apply_status::<Research, _>(&name, &started(generation)).await?;
+            0
+        }
+    };
+    let mut status = match research::investigate(ctx, &object).await {
+        Ok(status) => status,
+        Err(error) => {
+            let status = retried(generation, attempts + 1, &error);
+            ctx.apply_status::<Research, _>(&name, &status).await?;
+            if status.phase == StepPhase::Failed {
+                info!(research = %name, attempts = status.attempts, "research gave up");
+                return Ok(Action::await_change());
+            }
+            return Err(error);
+        }
+    };
     status.observed_generation = generation;
     status.completed_at = Some(now());
     ctx.apply_status::<Research, _>(&name, &status).await?;
     info!(research = %name, phase = ?status.phase, options = status.option_count, "research finished");
     Ok(Action::await_change())
+}
+
+fn retried(generation: Option<i64>, attempts: u32, error: &anyhow::Error) -> ResearchStatus {
+    let failed = attempts >= ATTEMPTS;
+    ResearchStatus {
+        observed_generation: generation,
+        phase: if failed { StepPhase::Failed } else { StepPhase::Running },
+        message: Some(format!("Attempt {attempts} of {ATTEMPTS} failed: {error:#}")),
+        attempts,
+        completed_at: failed.then(now),
+        ..ResearchStatus::default()
+    }
 }
 
 #[cfg(test)]
@@ -103,5 +130,20 @@ mod tests {
         assert_eq!(running.observed_generation, Some(3));
         assert_eq!(running.message.as_deref(), Some(STARTED));
         assert!(running.options.is_empty() && running.locations.is_empty() && running.evidence_hash.is_none());
+    }
+
+    #[test]
+    fn failures_retry_and_then_settle() {
+        let error = anyhow::anyhow!("GitHub is unreachable");
+        let first = retried(Some(4), 1, &error);
+        assert_eq!(first.phase, StepPhase::Running);
+        assert_eq!(first.attempts, 1);
+        assert!(first.completed_at.is_none());
+        assert!(outdated(&research(Some(4), Some(first))));
+        let last = retried(Some(4), ATTEMPTS, &error);
+        assert_eq!(last.phase, StepPhase::Failed);
+        assert_eq!(last.message.as_deref(), Some("Attempt 5 of 5 failed: GitHub is unreachable"));
+        assert!(last.completed_at.is_some());
+        assert!(!outdated(&research(Some(4), Some(last))));
     }
 }

@@ -32,7 +32,7 @@ pub fn summarize(phases: &[Phase]) -> RemediationPolicyStatus {
         open_pull_requests: count(Phase::Proposed),
         waiting: count(Phase::Waiting),
         verified: count(Phase::Verified) + count(Phase::Excepted),
-        failed: count(Phase::Failed) + count(Phase::Reverted),
+        failed: count(Phase::Failed) + count(Phase::Reverting) + count(Phase::Reverted),
         phases: counts,
         ..RemediationPolicyStatus::default()
     }

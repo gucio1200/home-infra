@@ -41,6 +41,7 @@ pub enum Phase {
     Proposed,
     DryRun,
     Verifying,
+    Reverting,
     Verified,
     Reverted,
     Rejected,
@@ -52,6 +53,10 @@ pub enum Phase {
 }
 
 impl Phase {
+    pub fn active(self) -> bool {
+        matches!(self, Phase::Patching | Phase::Proposing | Phase::Proposed | Phase::Verifying | Phase::Reverting)
+    }
+
     pub fn settled(self) -> bool {
         matches!(
             self,
@@ -105,10 +110,14 @@ pub struct RemediationStatus {
     pub pull_request: Option<u64>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub pull_request_url: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub revert_pull_request: Option<u64>,
     #[serde(default)]
     pub rejected: Vec<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub next_evaluation: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub unobserved_since: Option<String>,
     #[serde(default)]
     pub history: Vec<Transition>,
     #[serde(default, skip_serializing_if = "Option::is_none")]

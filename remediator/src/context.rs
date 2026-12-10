@@ -84,7 +84,7 @@ pub struct Context {
     pub recorder: Recorder,
     pub metrics: Arc<Metrics>,
     forge: Mutex<Option<(String, Arc<dyn Forge>)>>,
-    snapshot: Mutex<Option<Arc<Snapshot>>>,
+    snapshot: Mutex<Option<(String, Arc<Snapshot>)>>,
     scans: Mutex<HashMap<String, (Instant, Arc<Report>)>>,
     scan_slots: Semaphore,
 }
@@ -132,10 +132,14 @@ impl Context {
     }
 
     pub async fn policy(&self) -> anyhow::Result<RemediationPolicy> {
+        self.find_policy().await?.ok_or_else(|| anyhow!("RemediationPolicy {} is missing", self.settings.policy))
+    }
+
+    pub async fn find_policy(&self) -> anyhow::Result<Option<RemediationPolicy>> {
         self.api::<RemediationPolicy>()
-            .get(&self.settings.policy)
+            .get_opt(&self.settings.policy)
             .await
-            .with_context(|| format!("RemediationPolicy {} is missing", self.settings.policy))
+            .with_context(|| format!("reading RemediationPolicy {}", self.settings.policy))
     }
 
     pub async fn secret_value(&self, name: &str, key: &str) -> anyhow::Result<String> {
@@ -187,30 +191,42 @@ impl Context {
     }
 
     pub async fn forge(&self, policy: &RemediationPolicy) -> anyhow::Result<Arc<dyn Forge>> {
-        let key = format!("{}/{}", policy.metadata.uid.clone().unwrap_or_default(), policy.metadata.generation.unwrap_or_default());
+        Ok(self.keyed_forge(policy).await?.1)
+    }
+
+    async fn keyed_forge(&self, policy: &RemediationPolicy) -> anyhow::Result<(String, Arc<dyn Forge>)> {
+        let secret = &policy.spec.repository.credentials_secret;
+        let version = if secret.is_empty() {
+            String::new()
+        } else {
+            let meta = self.api::<Secret>().get_metadata(secret).await.with_context(|| format!("secret {secret} is not readable"))?;
+            meta.metadata.resource_version.unwrap_or_default()
+        };
+        let key = format!("{}/{}/{version}", policy.metadata.uid.clone().unwrap_or_default(), policy.metadata.generation.unwrap_or_default());
         let mut cache = self.forge.lock().await;
         if let Some((cached, forge)) = cache.as_ref()
             && *cached == key
         {
-            return Ok(forge.clone());
+            return Ok((key, forge.clone()));
         }
         let forge = forges::build(self, policy).await?;
-        *cache = Some((key, forge.clone()));
-        Ok(forge)
+        *cache = Some((key.clone(), forge.clone()));
+        Ok((key, forge))
     }
 
     pub async fn snapshot(&self, policy: &RemediationPolicy) -> anyhow::Result<Arc<Snapshot>> {
-        let forge = self.forge(policy).await?;
+        let (key, forge) = self.keyed_forge(policy).await?;
         let sha = forge.head().await?;
+        let key = format!("{key}@{sha}");
         let mut cache = self.snapshot.lock().await;
-        if let Some(snapshot) = cache.as_ref()
-            && snapshot.sha == sha
+        if let Some((cached, snapshot)) = cache.as_ref()
+            && *cached == key
         {
             return Ok(snapshot.clone());
         }
         let files = forge.snapshot(&sha).await?;
         let snapshot = Arc::new(Snapshot { sha, files });
-        *cache = Some(snapshot.clone());
+        *cache = Some((key, snapshot.clone()));
         Ok(snapshot)
     }
 }

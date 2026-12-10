@@ -20,6 +20,7 @@ use crate::modules::notifiers::{self, Message};
 
 const HISTORY: usize = 20;
 const SOON: Duration = Duration::from_secs(5);
+const FORGET_DAYS: i64 = 7;
 
 pub async fn run(ctx: Arc<Context>) {
     let config = watcher::Config::default();
@@ -82,25 +83,19 @@ impl<'a> Orchestrator<'a> {
         if self.remediation.spec.suspend {
             return Ok(Action::await_change());
         }
-        let policy = match self.ctx.policy().await {
-            Ok(policy) => policy,
-            Err(error) => {
-                self.transition(Phase::Failed, format!("{error:#}"));
-                return self.save(None, Some(Duration::from_secs(600))).await;
+        let active = self.phase().active();
+        let Some(policy) = self.ctx.find_policy().await? else {
+            if active {
+                return Ok(Action::requeue(Duration::from_secs(600)));
             }
+            self.transition(Phase::Failed, format!("RemediationPolicy {} is missing", self.ctx.settings.policy));
+            return self.save(None, Some(Duration::from_secs(600))).await;
         };
         let findings = self.findings().await?;
-        let active = matches!(self.phase(), Phase::Patching | Phase::Proposing | Phase::Proposed | Phase::Verifying);
         if findings.is_empty() && !active {
-            info!(remediation = %self.name, "target is no longer observed");
-            if policy.spec.mode(ActionKind::Exception) != Mode::Disabled
-                && let Err(error) = actions::withdraw_exception(self.ctx, &self.name).await
-            {
-                warn!(remediation = %self.name, "{error:#}");
-            }
-            self.ctx.api::<Remediation>().delete(&self.name, &DeleteParams::default()).await?;
-            return Ok(Action::await_change());
+            return self.unobserved(&policy).await;
         }
+        self.status.unobserved_since = None;
         let seed = seed(&findings, &self.status.rejected);
         let wait = match self.phase() {
             Phase::Pending => self.research(&findings, &seed).await?,
@@ -109,10 +104,35 @@ impl<'a> Orchestrator<'a> {
             Phase::Patching => self.patching(&policy, &findings).await?,
             Phase::Proposing | Phase::Proposed => self.proposing(&policy, &findings).await?,
             Phase::Verifying => self.verifying(&policy).await?,
+            Phase::Reverting => self.reverting(&policy).await?,
             _ if self.status.seed.as_deref() != Some(seed.as_str()) || self.due() => self.research(&findings, &seed).await?,
             _ => None,
         };
         self.save(Some(&policy), wait).await
+    }
+
+    async fn unobserved(mut self, policy: &RemediationPolicy) -> Result<Action> {
+        let since = self.status.unobserved_since.as_deref().and_then(|at| DateTime::parse_from_rfc3339(at).ok());
+        let Some(since) = since else {
+            self.status.unobserved_since = Some(now());
+            let note = format!("The target is no longer observed, the remediation is removed after {FORGET_DAYS} days unless it returns");
+            self.ctx.event(self.remediation, false, "Unobserved", &note).await;
+            return self.save(Some(policy), Some(Duration::from_secs(6 * 3600))).await;
+        };
+        let left = since.with_timezone(&Utc) + chrono::Duration::days(FORGET_DAYS) - Utc::now();
+        if let Ok(left) = left.to_std()
+            && !left.is_zero()
+        {
+            return Ok(Action::requeue(left.clamp(Duration::from_secs(60), Duration::from_secs(6 * 3600))));
+        }
+        info!(remediation = %self.name, "target is no longer observed");
+        if policy.spec.mode(ActionKind::Exception) != Mode::Disabled
+            && let Err(error) = actions::withdraw_exception(self.ctx, &self.name).await
+        {
+            warn!(remediation = %self.name, "{error:#}");
+        }
+        self.ctx.api::<Remediation>().delete(&self.name, &DeleteParams::default()).await?;
+        Ok(Action::await_change())
     }
 
     async fn findings(&self) -> Result<Vec<Finding>> {
@@ -567,7 +587,7 @@ impl<'a> Orchestrator<'a> {
                         remediation: self.name.clone(),
                         action: self.status.decision.as_ref().map(|decision| decision.action).unwrap_or_default(),
                         title: format!("Revert \"{title}\""),
-                        body: format!("Issue:\n- The rollout after the change failed its checks\n\nSolution:\n- Revert the change\n"),
+                        body: "Issue:\n- The rollout after the change failed its checks\n\nSolution:\n- Revert the change\n".into(),
                         branch: format!("{}{}-revert", policy.spec.repository.branch_prefix, self.name),
                         revert_of: self.status.pull_request,
                         ..ProposalSpec::default()
@@ -576,10 +596,45 @@ impl<'a> Orchestrator<'a> {
                 };
                 self.ctx.apply(&revert).await?;
                 self.reject(&self.chosen());
+                self.status.revert_pull_request = None;
                 self.announce(format!("{} rollout failed", self.name), vec![reason.clone(), "A revert pull request is being opened".into()]);
-                self.settle(policy, Phase::Reverted, format!("Rollout failed ({reason}), revert proposed"));
+                self.transition(Phase::Reverting, format!("Rollout failed ({reason}), opening a revert"));
             }
             _ => return Ok(Some(Duration::from_secs(120))),
+        }
+        Ok(None)
+    }
+
+    async fn reverting(&mut self, policy: &RemediationPolicy) -> Result<Option<Duration>> {
+        let Some(proposal) = self.ctx.api::<Proposal>().get_opt(&format!("{}-revert", self.name)).await? else {
+            self.settle(policy, Phase::Reverted, "The revert proposal disappeared, the change is still in place");
+            return Ok(None);
+        };
+        let Some(status) = proposal.status.clone().filter(|status| current(&proposal, status.observed_generation)) else {
+            return Ok(Some(Duration::from_secs(300)));
+        };
+        let pull = status.pull_request.as_ref().map(|pull| format!("Revert PR #{}", pull.number)).unwrap_or_else(|| "The revert".into());
+        let reason = status.message.clone().unwrap_or_default();
+        match status.phase {
+            ProposalPhase::Draft | ProposalPhase::Open => {
+                if let Some(opened) = status.pull_request.as_ref().filter(|opened| self.status.revert_pull_request != Some(opened.number)) {
+                    self.status.revert_pull_request = Some(opened.number);
+                    let lines = vec![format!("Remediation {}", self.name)];
+                    self.notice = Some(Message { title: format!("{pull} opened: {}", proposal.spec.title), lines, url: Some(opened.url.clone()) });
+                }
+                let state = if status.phase == ProposalPhase::Draft { "waits for checks" } else { "is ready for review" };
+                self.transition(Phase::Reverting, format!("{pull} {state}"));
+            }
+            ProposalPhase::Merged => self.settle(policy, Phase::Reverted, format!("{pull} merged")),
+            ProposalPhase::Closed => self.settle(policy, Phase::Reverted, format!("{pull} was closed, the change stays")),
+            ProposalPhase::DryRun => self.settle(policy, Phase::Reverted, format!("Would open: {}", proposal.spec.title)),
+            ProposalPhase::Failed | ProposalPhase::Blocked => {
+                let reason = if reason.is_empty() { "the pull request failed".to_string() } else { reason };
+                let lines = vec![reason.clone(), "Revert the change by hand".into()];
+                self.notice = Some(Message { title: format!("{} revert failed", self.name), lines, url: self.status.pull_request_url.clone() });
+                self.settle(policy, Phase::Failed, format!("The revert failed: {reason}"));
+            }
+            _ => return Ok(Some(Duration::from_secs(300))),
         }
         Ok(None)
     }
@@ -590,7 +645,7 @@ impl<'a> Orchestrator<'a> {
             self.status.updated_at = Some(now());
             self.ctx.apply_status::<Remediation, _>(&self.name, &self.status).await?;
             if self.before.phase != Some(phase) {
-                let warning = matches!(phase, Phase::Failed | Phase::Reverted | Phase::Rejected);
+                let warning = matches!(phase, Phase::Failed | Phase::Reverting | Phase::Reverted | Phase::Rejected);
                 let message = self.status.message.clone().unwrap_or_default();
                 self.ctx.event(self.remediation, warning, &format!("{phase:?}"), &message).await;
                 let action = self.status.decision.as_ref().map(|decision| format!("{:?}", decision.action)).unwrap_or_default();

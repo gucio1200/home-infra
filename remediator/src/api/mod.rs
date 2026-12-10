@@ -21,7 +21,6 @@ pub use verification::*;
 use k8s_openapi::apiextensions_apiserver::pkg::apis::apiextensions::v1::CustomResourceDefinition;
 use kube::CustomResourceExt;
 
-pub const GROUP: &str = "remediation.gucio1200.github.io";
 pub const MANAGER: &str = "remediator";
 pub const LABEL_REMEDIATION: &str = "remediation.gucio1200.github.io/remediation";
 pub const LABEL_TARGET: &str = "remediation.gucio1200.github.io/target";
@@ -73,6 +72,6 @@ mod tests {
         let text = serde_json::to_string(&crds()).unwrap();
         assert!(!text.contains("\"uint"));
         assert_eq!(crds().len(), 8);
-        assert!(crds().iter().all(|crd| crd.spec.group == GROUP));
+        assert!(crds().iter().all(|crd| crd.spec.group == "remediation.gucio1200.github.io"));
     }
 }

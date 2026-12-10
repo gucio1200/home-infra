@@ -41,7 +41,7 @@ async fn run() -> Result<()> {
     let ctx = Arc::new(context::Context::new(client, settings, metrics.clone()));
     tokio::select! {
         result = metrics::serve(metrics, port) => result,
-        _ = controllers::run(ctx) => Ok(()),
+        result = controllers::run(ctx) => result,
         _ = shutdown() => Ok(()),
     }
 }
