@@ -1,0 +1,233 @@
+use std::collections::HashMap;
+use std::path::PathBuf;
+use std::sync::Arc;
+use std::time::{Duration, Instant};
+
+use anyhow::{Context as _, anyhow};
+use chrono::{SecondsFormat, Utc};
+use k8s_openapi::NamespaceResourceScope;
+use k8s_openapi::api::core::v1::Secret;
+use k8s_openapi::apimachinery::pkg::apis::meta::v1::ObjectMeta;
+use kube::api::{Api, Patch, PatchParams};
+use kube::runtime::events::{Event, EventType, Recorder, Reporter};
+use kube::{Client, Resource};
+use serde::Serialize;
+use serde::de::DeserializeOwned;
+use serde_json::json;
+use tokio::sync::{Mutex, Semaphore};
+use tracing::warn;
+
+use crate::api::{LABEL_REMEDIATION, MANAGER, RemediationPolicy};
+use crate::metrics::Metrics;
+use crate::modules::Snapshot;
+use crate::modules::forges::{self, Forge};
+use crate::tools::scan::{Report, Scanner};
+
+#[derive(Debug)]
+pub struct Error(pub anyhow::Error);
+
+impl std::fmt::Display for Error {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(formatter, "{:#}", self.0)
+    }
+}
+
+impl std::error::Error for Error {}
+
+impl From<anyhow::Error> for Error {
+    fn from(error: anyhow::Error) -> Error {
+        Error(error)
+    }
+}
+
+#[derive(Clone, Debug)]
+pub struct Settings {
+    pub namespace: String,
+    pub policy: String,
+    pub instance: Option<String>,
+    pub grype: PathBuf,
+    pub workdir: PathBuf,
+    pub resync: Duration,
+    pub metrics_port: u16,
+    pub controllers: Vec<String>,
+}
+
+impl Settings {
+    pub fn from_env() -> Settings {
+        let var = |name: &str| std::env::var(name).ok().filter(|value| !value.trim().is_empty());
+        let number = |name: &str, default: u64| var(name).and_then(|value| value.parse().ok()).unwrap_or(default);
+        Settings {
+            namespace: var("POD_NAMESPACE").unwrap_or_else(|| "remediator".into()),
+            policy: var("POLICY").unwrap_or_else(|| "default".into()),
+            instance: var("POD_NAME"),
+            grype: var("GRYPE_PATH").unwrap_or_else(|| "grype".into()).into(),
+            workdir: var("WORK_DIR").unwrap_or_else(|| "/tmp/remediator".into()).into(),
+            resync: Duration::from_secs(number("RESYNC_SECONDS", 900)),
+            metrics_port: number("METRICS_PORT", 8080) as u16,
+            controllers: var("CONTROLLERS")
+                .map(|value| value.split(',').map(|name| name.trim().to_string()).filter(|name| !name.is_empty()).collect())
+                .unwrap_or_default(),
+        }
+    }
+
+    pub fn enabled(&self, controller: &str) -> bool {
+        self.controllers.is_empty() || self.controllers.iter().any(|name| name == controller)
+    }
+}
+
+const SCAN_TTL: Duration = Duration::from_secs(6 * 3600);
+
+pub struct Context {
+    pub client: Client,
+    pub settings: Settings,
+    pub recorder: Recorder,
+    pub metrics: Arc<Metrics>,
+    forge: Mutex<Option<(String, Arc<dyn Forge>)>>,
+    snapshot: Mutex<Option<Arc<Snapshot>>>,
+    scans: Mutex<HashMap<String, (Instant, Arc<Report>)>>,
+    scan_slots: Semaphore,
+}
+
+impl Context {
+    pub fn new(client: Client, settings: Settings, metrics: Arc<Metrics>) -> Context {
+        let reporter = Reporter { controller: MANAGER.into(), instance: settings.instance.clone() };
+        let recorder = Recorder::new(client.clone(), reporter);
+        Context {
+            client,
+            settings,
+            recorder,
+            metrics,
+            forge: Mutex::new(None),
+            snapshot: Mutex::new(None),
+            scans: Mutex::new(HashMap::new()),
+            scan_slots: Semaphore::new(2),
+        }
+    }
+
+    pub async fn scan(&self, policy: &RemediationPolicy, reference: &str) -> anyhow::Result<Arc<Report>> {
+        if let Some((at, report)) = self.scans.lock().await.get(reference)
+            && at.elapsed() < SCAN_TTL
+        {
+            return Ok(report.clone());
+        }
+        let _slot = self.scan_slots.acquire().await?;
+        let scanner = Scanner { binary: self.settings.grype.clone(), timeout: Duration::from_secs(u64::from(policy.spec.limits.scan_timeout_seconds)) };
+        let report = Arc::new(scanner.scan(reference).await.with_context(|| format!("scanning {reference}"))?);
+        let mut scans = self.scans.lock().await;
+        scans.retain(|_, (at, _)| at.elapsed() < SCAN_TTL);
+        scans.insert(reference.to_string(), (Instant::now(), report.clone()));
+        Ok(report)
+    }
+
+    pub fn api<K>(&self) -> Api<K>
+    where
+        K: Resource<Scope = NamespaceResourceScope>,
+        <K as Resource>::DynamicType: Default,
+    {
+        Api::namespaced(self.client.clone(), &self.settings.namespace)
+    }
+
+    pub async fn policy(&self) -> anyhow::Result<RemediationPolicy> {
+        self.api::<RemediationPolicy>()
+            .get(&self.settings.policy)
+            .await
+            .with_context(|| format!("RemediationPolicy {} is missing", self.settings.policy))
+    }
+
+    pub async fn secret_value(&self, name: &str, key: &str) -> anyhow::Result<String> {
+        let secret = self.api::<Secret>().get(name).await.with_context(|| format!("secret {name} is not readable"))?;
+        let bytes = secret.data.as_ref().and_then(|data| data.get(key)).ok_or_else(|| anyhow!("secret {name} has no key {key}"))?;
+        String::from_utf8(bytes.0.clone()).with_context(|| format!("secret {name} key {key} is not text"))
+    }
+
+    pub async fn apply<K>(&self, object: &K) -> anyhow::Result<K>
+    where
+        K: Resource<Scope = NamespaceResourceScope> + Clone + Serialize + DeserializeOwned + std::fmt::Debug,
+        <K as Resource>::DynamicType: Default,
+    {
+        let name = object.meta().name.clone().ok_or_else(|| anyhow!("object has no name"))?;
+        Ok(self.api::<K>().patch(&name, &PatchParams::apply(MANAGER).force(), &Patch::Apply(object)).await?)
+    }
+
+    pub async fn apply_status<K, S>(&self, name: &str, status: &S) -> anyhow::Result<()>
+    where
+        K: Resource<Scope = NamespaceResourceScope> + Clone + DeserializeOwned + std::fmt::Debug,
+        <K as Resource>::DynamicType: Default,
+        S: Serialize,
+    {
+        let types = Default::default();
+        let body = json!({
+            "apiVersion": K::api_version(&types),
+            "kind": K::kind(&types),
+            "metadata": {"name": name},
+            "status": status,
+        });
+        self.api::<K>().patch_status(name, &PatchParams::apply(MANAGER).force(), &Patch::Apply(&body)).await?;
+        Ok(())
+    }
+
+    pub async fn event<K>(&self, object: &K, warning: bool, reason: &str, note: &str)
+    where
+        K: Resource<DynamicType = ()>,
+    {
+        let event = Event {
+            action: reason.into(),
+            reason: reason.into(),
+            note: Some(note.chars().take(1000).collect()),
+            type_: if warning { EventType::Warning } else { EventType::Normal },
+            secondary: None,
+        };
+        if let Err(error) = self.recorder.publish(&event, &object.object_ref(&())).await {
+            warn!(error = %error, "event was not recorded");
+        }
+    }
+
+    pub async fn forge(&self, policy: &RemediationPolicy) -> anyhow::Result<Arc<dyn Forge>> {
+        let key = format!("{}/{}", policy.metadata.uid.clone().unwrap_or_default(), policy.metadata.generation.unwrap_or_default());
+        let mut cache = self.forge.lock().await;
+        if let Some((cached, forge)) = cache.as_ref()
+            && *cached == key
+        {
+            return Ok(forge.clone());
+        }
+        let forge = forges::build(self, policy).await?;
+        *cache = Some((key, forge.clone()));
+        Ok(forge)
+    }
+
+    pub async fn snapshot(&self, policy: &RemediationPolicy) -> anyhow::Result<Arc<Snapshot>> {
+        let forge = self.forge(policy).await?;
+        let sha = forge.head().await?;
+        let mut cache = self.snapshot.lock().await;
+        if let Some(snapshot) = cache.as_ref()
+            && snapshot.sha == sha
+        {
+            return Ok(snapshot.clone());
+        }
+        let files = forge.snapshot(&sha).await?;
+        let snapshot = Arc::new(Snapshot { sha, files });
+        *cache = Some(snapshot.clone());
+        Ok(snapshot)
+    }
+}
+
+pub fn child_meta<K>(owner: &K, name: &str) -> ObjectMeta
+where
+    K: Resource<DynamicType = ()>,
+{
+    ObjectMeta {
+        name: Some(name.into()),
+        namespace: owner.meta().namespace.clone(),
+        labels: Some([(LABEL_REMEDIATION.to_string(), owner.meta().name.clone().unwrap_or_default())].into()),
+        owner_references: owner.controller_owner_ref(&()).map(|reference| vec![reference]),
+        ..ObjectMeta::default()
+    }
+}
+
+pub fn current<K: Resource>(object: &K, observed: Option<i64>) -> bool {
+    object.meta().generation.is_some() && object.meta().generation == observed
+}
+
+pub fn now() -> String {
+    Utc::now().to_rfc3339_opts(SecondsFormat::Secs, true)
+}
