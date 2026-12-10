@@ -225,6 +225,11 @@ impl<'a> Orchestrator<'a> {
             self.settle(policy, Phase::Waiting, "No remediation option is available yet");
             return Ok(());
         }
+        let actionable = options.iter().any(|option| !matches!(option.action, ActionKind::Wait | ActionKind::NoAction));
+        if !actionable {
+            let option = options.into_iter().next().unwrap_or_default();
+            return self.act(policy, research, findings, option, None, None).await;
+        }
         if !policy.spec.analysts.is_empty() {
             let api = self.ctx.api::<Analysis>();
             if let Some(existing) = api.get_opt(&self.name).await? {
