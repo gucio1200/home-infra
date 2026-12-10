@@ -10,7 +10,7 @@ use kube::runtime::reflector::ObjectRef;
 use kube::runtime::watcher;
 use kube::ResourceExt;
 use sha2::{Digest, Sha256};
-use tracing::info;
+use tracing::{info, warn};
 
 use crate::api::*;
 use crate::context::{Context, Error, child_meta, current, now};
@@ -93,6 +93,11 @@ impl<'a> Orchestrator<'a> {
         let active = matches!(self.phase(), Phase::Patching | Phase::Proposing | Phase::Proposed | Phase::Verifying);
         if findings.is_empty() && !active {
             info!(remediation = %self.name, "target is no longer observed");
+            if policy.spec.mode(ActionKind::Exception) != Mode::Disabled
+                && let Err(error) = actions::withdraw_exception(self.ctx, &self.name).await
+            {
+                warn!(remediation = %self.name, "{error:#}");
+            }
             self.ctx.api::<Remediation>().delete(&self.name, &DeleteParams::default()).await?;
             return Ok(Action::await_change());
         }

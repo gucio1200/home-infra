@@ -9,6 +9,8 @@ mod wait;
 
 use async_trait::async_trait;
 
+pub use exception::withdraw as withdraw_exception;
+
 use super::Snapshot;
 use crate::api::{ActionKind, Decision, Evidence, FileChange, Finding, Location, RemediationOption, RemediationPolicy, Replacement, Target, ValueChange};
 use crate::context::Context;

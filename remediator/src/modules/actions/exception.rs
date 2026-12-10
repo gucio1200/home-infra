@@ -3,11 +3,12 @@ use std::collections::BTreeSet;
 use anyhow::{Context as _, anyhow, bail};
 use async_trait::async_trait;
 use chrono::{DateTime, Duration, SecondsFormat, Utc};
-use kube::api::{Api, ApiResource, DynamicObject, GroupVersionKind, Patch, PatchParams};
+use kube::api::{Api, ApiResource, DeleteParams, DynamicObject, GroupVersionKind, Patch, PatchParams};
 use serde_json::{Value, json};
 
 use super::{ActionModule, Input, Rendered};
 use crate::api::{ActionKind, Advisory, Decision, Evidence, Finding, FindingType, LABEL_REMEDIATION, MANAGER, RemediationOption};
+use crate::context::Context;
 use crate::tools::image::ImageRef;
 
 const GROUP: &str = "kubescape.io";
@@ -62,6 +63,17 @@ impl ActionModule for Exception {
             .await
             .with_context(|| format!("applying {KIND} {name}"))?;
         Ok(format!("Exception until {} for {}", expires.format("%Y-%m-%d"), short_name(&image.name)))
+    }
+}
+
+pub async fn withdraw(ctx: &Context, remediation: &str) -> anyhow::Result<()> {
+    let name = exception_name(remediation);
+    let resource = ApiResource::from_gvk_with_plural(&GroupVersionKind::gvk(GROUP, VERSION, KIND), PLURAL);
+    let api: Api<DynamicObject> = Api::all_with(ctx.client.clone(), &resource);
+    match api.delete(&name, &DeleteParams::default()).await {
+        Ok(_) => Ok(()),
+        Err(kube::Error::Api(status)) if status.is_not_found() => Ok(()),
+        Err(error) => Err(anyhow::Error::from(error).context(format!("deleting {KIND} {name}"))),
     }
 }
 
