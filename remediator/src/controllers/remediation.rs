@@ -217,6 +217,16 @@ impl<'a> Orchestrator<'a> {
             return Ok(());
         }
         if !policy.spec.analysts.is_empty() {
+            let api = self.ctx.api::<Analysis>();
+            if let Some(existing) = api.get_opt(&self.name).await? {
+                let failed = existing
+                    .status
+                    .as_ref()
+                    .is_some_and(|status| status.phase == StepPhase::Failed && current(&existing, status.observed_generation));
+                if failed {
+                    api.delete(&self.name, &DeleteParams::default()).await?;
+                }
+            }
             let analysis = Analysis {
                 metadata: child_meta(self.remediation, &self.name),
                 spec: AnalysisSpec {
@@ -463,14 +473,29 @@ impl<'a> Orchestrator<'a> {
                 self.transition(Phase::Proposed, format!("{pull} {state}"));
             }
             ProposalPhase::Merged => {
-                let research = self.ctx.api::<Research>().get_opt(&self.name).await?;
                 let chosen = self.chosen();
-                let expected = research
+                let planned = self
+                    .ctx
+                    .api::<Research>()
+                    .get_opt(&self.name)
+                    .await?
                     .and_then(|research| research.status)
                     .and_then(|status| status.options.into_iter().find(|option| option.id == chosen))
-                    .and_then(|option| option.target)
-                    .into_iter()
-                    .collect();
+                    .and_then(|option| option.target);
+                let patched = self
+                    .ctx
+                    .api::<Patch>()
+                    .get_opt(&self.name)
+                    .await?
+                    .and_then(|patch| patch.status)
+                    .filter(|status| status.phase == PatchPhase::Succeeded)
+                    .and_then(|status| status.patched);
+                let expected = match self.status.decision.as_ref().map(|decision| decision.action) {
+                    Some(ActionKind::ImagePatch) => patched.or(planned),
+                    _ => planned,
+                }
+                .into_iter()
+                .collect();
                 let verification = Verification {
                     metadata: child_meta(self.remediation, &self.name),
                     spec: VerificationSpec {
