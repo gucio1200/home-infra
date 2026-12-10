@@ -1,5 +1,6 @@
 ---
 name: Copa Patch
+run-name: Copa Patch ${{ inputs.image }}
 
 on:
   workflow_dispatch:
