@@ -62,6 +62,7 @@ pub struct RepositorySpec {
     pub path_prefix: String,
     #[serde(default = "branch_prefix")]
     pub branch_prefix: String,
+    #[serde(default)]
     pub credentials_secret: String,
 }
 

@@ -42,9 +42,13 @@ async fn problems(ctx: &Context, policy: &RemediationPolicy) -> Vec<String> {
     let mut secrets = vec![policy.spec.repository.credentials_secret.clone()];
     secrets.extend(policy.spec.analysts.iter().filter_map(|analyst| analyst.credentials.as_ref().map(|reference| reference.name.clone())));
     secrets.extend(policy.spec.notifications.iter().map(|notification| notification.secret.name.clone()));
+    secrets.retain(|name| !name.is_empty());
     secrets.sort();
     secrets.dedup();
     let mut problems = Vec::new();
+    if policy.spec.repository.credentials_secret.is_empty() && !policy.spec.dry_run {
+        problems.push("repository.credentialsSecret is empty, so the repository is read-only and no pull request can be opened".into());
+    }
     for name in secrets {
         if ctx.api::<Secret>().get_opt(&name).await.ok().flatten().is_none() {
             problems.push(format!("secret {name} is missing"));
