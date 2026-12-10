@@ -68,10 +68,10 @@ pub fn from_directory(root: &Path, prefix: &str) -> Result<Files> {
                 pending.push(path);
             } else if kind.is_file() && entry.metadata()?.len() <= MAX_FILE {
                 let relative = path.strip_prefix(root)?.to_string_lossy().replace('\\', "/");
-                if relevant(&relative, prefix) {
-                    if let Ok(text) = std::fs::read_to_string(&path) {
-                        files.insert(relative, text);
-                    }
+                if relevant(&relative, prefix)
+                    && let Ok(text) = std::fs::read_to_string(&path)
+                {
+                    files.insert(relative, text);
                 }
             }
         }
@@ -143,10 +143,10 @@ fn siblings(lines: &[&str], index: usize, key_column: usize) -> BTreeMap<String,
     let (start, end) = bounds(lines, index, key_column);
     let mut found = BTreeMap::new();
     for (offset, line) in lines.iter().enumerate().take(end + 1).skip(start) {
-        if let Some(captures) = KEY.captures(line) {
-            if captures.name("lead").map(|m| m.as_str().len()) == Some(key_column) {
-                found.entry(captures["key"].to_string()).or_insert((offset, captures["value"].to_string()));
-            }
+        if let Some(captures) = KEY.captures(line)
+            && captures.name("lead").map(|m| m.as_str().len()) == Some(key_column)
+        {
+            found.entry(captures["key"].to_string()).or_insert((offset, captures["value"].to_string()));
         }
     }
     found
@@ -171,41 +171,41 @@ pub fn locate(files: &Files, image: &ImageRef) -> Vec<Occurrence> {
             if trimmed.starts_with('#') {
                 continue;
             }
-            if let Some(captures) = KEY.captures(line) {
-                if &captures["key"] == "repository" {
-                    let column = captures.name("lead").map(|m| m.as_str().len()).unwrap_or(0);
-                    let near = siblings(&lines, number, column);
-                    let value = captures["value"].to_string();
-                    let full = match near.get("registry") {
-                        Some((_, registry)) => format!("{registry}/{value}"),
-                        None => value.clone(),
-                    };
-                    let name_matches = ImageRef::parse(&full).is_some_and(|parsed| parsed.name() == image.name());
-                    if name_matches {
-                        if let Some((tag_line, tag_value)) = near.get("tag") {
-                            let (tag, mut digest) = split_value(tag_value);
-                            let digest_line = near.get("digest").map(|(line, value)| {
-                                digest = Some(value.clone());
-                                *line
-                            });
-                            if matches(image, &tag, &digest) {
-                                found.push(Occurrence {
-                                    path: path.clone(),
-                                    form: Form::Split {
-                                        repository: number,
-                                        registry: near.get("registry").map(|(line, _)| *line),
-                                        tag: *tag_line,
-                                        digest: digest_line,
-                                    },
-                                    name: full,
-                                    tag,
-                                    digest,
-                                });
-                            }
-                        }
+            if let Some(captures) = KEY.captures(line)
+                && &captures["key"] == "repository"
+            {
+                let column = captures.name("lead").map(|m| m.as_str().len()).unwrap_or(0);
+                let near = siblings(&lines, number, column);
+                let value = captures["value"].to_string();
+                let full = match near.get("registry") {
+                    Some((_, registry)) => format!("{registry}/{value}"),
+                    None => value.clone(),
+                };
+                let name_matches = ImageRef::parse(&full).is_some_and(|parsed| parsed.name() == image.name());
+                if name_matches
+                    && let Some((tag_line, tag_value)) = near.get("tag")
+                {
+                    let (tag, mut digest) = split_value(tag_value);
+                    let digest_line = near.get("digest").map(|(line, value)| {
+                        digest = Some(value.clone());
+                        *line
+                    });
+                    if matches(image, &tag, &digest) {
+                        found.push(Occurrence {
+                            path: path.clone(),
+                            form: Form::Split {
+                                repository: number,
+                                registry: near.get("registry").map(|(line, _)| *line),
+                                tag: *tag_line,
+                                digest: digest_line,
+                            },
+                            name: full,
+                            tag,
+                            digest,
+                        });
                     }
-                    continue;
                 }
+                continue;
             }
             for (pattern, spelling) in patterns.iter().zip(&spellings) {
                 for captures in pattern.captures_iter(line) {
@@ -225,76 +225,9 @@ pub fn locate(files: &Files, image: &ImageRef) -> Vec<Occurrence> {
             }
         }
     }
-    found.sort_by(|a, b| (&a.path, format!("{:?}", a.form)).cmp(&(&b.path, format!("{:?}", b.form))));
+    found.sort_by_key(|occurrence| (occurrence.path.clone(), format!("{:?}", occurrence.form)));
     found.dedup();
     found
-}
-
-fn replace_value(line: &str, value: &str) -> String {
-    let captures = KEY.captures(line).expect("located key line");
-    let span = captures.name("value").unwrap();
-    format!("{}{}{}", &line[..span.start()], value, &line[span.end()..])
-}
-
-pub struct Target<'a> {
-    pub image: &'a ImageRef,
-    pub tag: &'a str,
-    pub digest: &'a str,
-}
-
-pub fn apply(files: &Files, occurrences: &[Occurrence], current: &ImageRef, target: &Target) -> Result<Files> {
-    let renamed = target.image.name() != current.name();
-    let mut changed = Files::new();
-    let mut by_path: BTreeMap<&str, Vec<&Occurrence>> = BTreeMap::new();
-    for occurrence in occurrences {
-        by_path.entry(occurrence.path.as_str()).or_default().push(occurrence);
-    }
-    for (path, list) in by_path {
-        let text = files.get(path).with_context(|| format!("missing {path}"))?;
-        let trailing = text.ends_with('\n');
-        let mut lines: Vec<String> = text.lines().map(str::to_string).collect();
-        let mut inline: BTreeMap<usize, Vec<(usize, usize, String)>> = BTreeMap::new();
-        for occurrence in list {
-            match &occurrence.form {
-                Form::Inline { line, start, end } => {
-                    let name = if renamed { target.image.name() } else { occurrence.name.clone() };
-                    inline.entry(*line).or_default().push((*start, *end, format!("{name}:{}@{}", target.tag, target.digest)));
-                }
-                Form::Split { repository, registry, tag, digest } => {
-                    if renamed {
-                        match registry {
-                            Some(registry_line) => {
-                                lines[*registry_line] = replace_value(&lines[*registry_line], &target.image.registry);
-                                lines[*repository] = replace_value(&lines[*repository], &target.image.repository);
-                            }
-                            None => lines[*repository] = replace_value(&lines[*repository], &target.image.name()),
-                        }
-                    }
-                    match digest {
-                        Some(digest_line) => {
-                            lines[*tag] = replace_value(&lines[*tag], target.tag);
-                            lines[*digest_line] = replace_value(&lines[*digest_line], target.digest);
-                        }
-                        None => lines[*tag] = replace_value(&lines[*tag], &format!("{}@{}", target.tag, target.digest)),
-                    }
-                }
-            }
-        }
-        for (line, mut spans) in inline {
-            spans.sort_by(|a, b| b.0.cmp(&a.0));
-            for (start, end, value) in spans {
-                lines[line].replace_range(start..end, &value);
-            }
-        }
-        let mut updated = lines.join("\n");
-        if trailing {
-            updated.push('\n');
-        }
-        if &updated != text {
-            changed.insert(path.to_string(), updated);
-        }
-    }
-    Ok(changed)
 }
 
 #[cfg(test)]
@@ -311,29 +244,13 @@ mod tests {
     const APP_TEMPLATE: &str = "spec:\n  values:\n    controllers:\n      prowlarr:\n        containers:\n          app:\n            image:\n              repository: ghcr.io/home-operations/prowlarr\n              tag: 3.1.0.5799\n            env:\n              TZ: Europe/Warsaw\n";
 
     #[test]
-    fn split_tag_only_bump_adds_digest() {
+    fn finds_split_app_template_images() {
         let repo = files(&[("k8s/apps/downloads/prowlarr/app/helmrelease.yaml", APP_TEMPLATE)]);
         let image = ImageRef::parse(&format!("ghcr.io/home-operations/prowlarr:3.1.0.5799@{OLD}")).unwrap();
         let found = locate(&repo, &image);
         assert_eq!(found.len(), 1);
-        let target = image.with("3.2.0.5840", NEW);
-        let changed = apply(&repo, &found, &image, &Target { image: &target, tag: "3.2.0.5840", digest: NEW }).unwrap();
-        let text = &changed["k8s/apps/downloads/prowlarr/app/helmrelease.yaml"];
-        assert!(text.contains(&format!("              tag: 3.2.0.5840@{NEW}\n")));
-        assert!(text.contains("repository: ghcr.io/home-operations/prowlarr\n"));
-        assert_eq!(text.lines().count(), APP_TEMPLATE.lines().count());
-    }
-
-    #[test]
-    fn split_rename_for_patched_image() {
-        let repo = files(&[("a/helmrelease.yaml", APP_TEMPLATE)]);
-        let image = ImageRef::parse("ghcr.io/home-operations/prowlarr:3.1.0.5799").unwrap();
-        let found = locate(&repo, &image);
-        let patched = ImageRef::parse("ghcr.io/gucio1200/patched/home-operations/prowlarr:3.1.0.5799-patched").unwrap();
-        let changed = apply(&repo, &found, &image, &Target { image: &patched, tag: "3.1.0.5799-patched", digest: NEW }).unwrap();
-        let text = &changed["a/helmrelease.yaml"];
-        assert!(text.contains("repository: ghcr.io/gucio1200/patched/home-operations/prowlarr\n"));
-        assert!(text.contains(&format!("tag: 3.1.0.5799-patched@{NEW}\n")));
+        assert_eq!(found[0].tag.as_deref(), Some("3.1.0.5799"));
+        assert_eq!(found[0].path, "k8s/apps/downloads/prowlarr/app/helmrelease.yaml");
     }
 
     #[test]
@@ -344,10 +261,6 @@ mod tests {
         let found = locate(&repo, &image);
         assert_eq!(found.len(), 1);
         assert_eq!(found[0].tag.as_deref(), Some("3.15-alpine"));
-        let target = image.with("3.15-alpine", NEW);
-        let changed = apply(&repo, &found, &image, &Target { image: &target, tag: "3.15-alpine", digest: NEW }).unwrap();
-        assert!(changed["k8s/x.yaml"].contains(&format!("image: \"python:3.15-alpine@{NEW}\"")));
-        assert!(changed["k8s/x.yaml"].contains("image: python:3.14-alpine\n"));
     }
 
     #[test]
@@ -365,12 +278,7 @@ mod tests {
         let image = ImageRef::parse(&format!("quay.io/cilium/operator-generic:v1.20.5@{OLD}")).unwrap();
         let found = locate(&repo, &image);
         assert_eq!(found.len(), 1);
-        let target = image.with("v1.20.6", NEW);
-        let changed = apply(&repo, &found, &image, &Target { image: &target, tag: "v1.20.6", digest: NEW }).unwrap();
-        let updated = &changed["k8s/cilium/values.yaml"];
-        assert!(updated.contains("  tag: v1.20.6\n"));
-        assert!(updated.contains(&format!("  digest: {NEW}\n")));
-        assert!(updated.contains("  registry: quay.io\n"));
+        assert!(matches!(found[0].form, Form::Split { registry: Some(_), digest: Some(_), .. }));
     }
 
     #[test]
