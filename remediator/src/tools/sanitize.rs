@@ -3,13 +3,17 @@ use std::sync::LazyLock;
 
 use regex::Regex;
 
-const SEVERITIES: &str = "critical|high|medium|moderate|low|negligible";
+const SEVERITIES: &str = "critical|high|medium|moderate|low|negligible|serious";
+const COUNTED: &str = "CVEs?|vulnerabilit(?:y|ies)";
+const NUMBER_WORDS: &str = "one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|thirteen|fourteen|fifteen|sixteen|seventeen|eighteen|nineteen|twenty";
+const DASHES: [char; 10] = ['\u{2010}', '\u{2011}', '\u{2012}', '\u{2013}', '\u{2014}', '\u{2015}', '\u{2212}', '\u{FE58}', '\u{FE63}', '\u{FF0D}'];
 
-static CVE: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"(?i)\bCVE-\d{4}-\d{4,}\b").unwrap());
-static GHSA: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"(?i)\bGHSA(?:-[0-9a-z]{4}){3}\b").unwrap());
+static CVE: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"(?i)(?:^|[^A-Za-z0-9])(CVE-\d{4}-\d{4,})").unwrap());
+static GHSA: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"(?i)(?:^|[^A-Za-z0-9])(GHSA(?:-[0-9a-z]{4}){3})").unwrap());
 static WORDS: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"(?i)\b\w*(?:vulnerab|exploit)\w*").unwrap());
-static COUNT_FIRST: LazyLock<Regex> =
-    LazyLock::new(|| Regex::new(&format!(r"(?i)(?:^|[^\w.-])(\d+\s*(?:x\s*)?(?:{SEVERITIES})\b)")).unwrap());
+static COUNT_FIRST: LazyLock<Regex> = LazyLock::new(|| {
+    Regex::new(&format!(r"(?i)(?:^|[^\w.-])((?:\d+|{NUMBER_WORDS})\s*(?:x\s*)?(?:{SEVERITIES}|{COUNTED})\b)")).unwrap()
+});
 static WORD_FIRST: LazyLock<Regex> = LazyLock::new(|| Regex::new(&format!(r"(?i)\b((?:{SEVERITIES})\s*[:=]?\s*\(?\d+)")).unwrap());
 static IPV4: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"\b\d{1,3}(?:\.\d{1,3}){3}\b").unwrap());
 static HOSTNAME: LazyLock<Regex> = LazyLock::new(|| {
@@ -29,9 +33,11 @@ static CREDENTIAL: LazyLock<Regex> =
     LazyLock::new(|| Regex::new(r#"(?i)(?:password|passwd|token|api[_-]?key)["']?\s*[:=]\s*["']?([A-Za-z0-9+/=_.-]{16,})"#).unwrap());
 
 pub fn public_text(text: &str) -> Vec<String> {
+    let text = undashed(text);
+    let text = text.as_str();
     let mut found = Vec::new();
-    found.extend(CVE.find_iter(text).map(|item| format!("CVE id {}", item.as_str())));
-    found.extend(GHSA.find_iter(text).map(|item| format!("GHSA id {}", item.as_str())));
+    found.extend(CVE.captures_iter(text).map(|captures| format!("CVE id {}", &captures[1])));
+    found.extend(GHSA.captures_iter(text).map(|captures| format!("GHSA id {}", &captures[1])));
     found.extend(WORDS.find_iter(text).map(|item| format!("the word \"{}\"", item.as_str())));
     found.extend(severity_counts(text));
     found.extend(ipv4(text));
@@ -48,6 +54,10 @@ pub fn secrets(text: &str) -> Vec<String> {
         found.push("a credential after password or token".into());
     }
     unique(found)
+}
+
+fn undashed(text: &str) -> String {
+    text.chars().map(|character| if DASHES.contains(&character) { '-' } else { character }).collect()
 }
 
 fn severity_counts(text: &str) -> Vec<String> {
@@ -133,6 +143,18 @@ mod tests {
     }
 
     #[test]
+    fn advisory_ids_are_found_behind_any_separator_and_dash() {
+        assert_eq!(public_text("fix_CVE-2024-12345_now"), vec!["CVE id CVE-2024-12345"]);
+        assert_eq!(public_text("(cve-2024-1234),CVE-2025-56789"), vec!["CVE id cve-2024-1234", "CVE id CVE-2025-56789"]);
+        assert_eq!(public_text("see/GHSA-abcd-2345-wxyz"), vec!["GHSA id GHSA-abcd-2345-wxyz"]);
+        for dash in ['\u{2010}', '\u{2011}', '\u{2012}', '\u{2013}', '\u{2014}', '\u{2015}', '\u{2212}', '\u{FE58}', '\u{FE63}', '\u{FF0D}'] {
+            assert_eq!(public_text(&format!("Fixes CVE{dash}2024{dash}12345")), vec!["CVE id CVE-2024-12345"], "{dash:?}");
+            assert_eq!(public_text(&format!("ghsa{dash}abcd{dash}2345{dash}wxyz")), vec!["GHSA id ghsa-abcd-2345-wxyz"], "{dash:?}");
+        }
+        assert!(public_text("XCVE-2024-12345 and aGHSA-abcd-2345-wxyz").is_empty());
+    }
+
+    #[test]
     fn severity_words_next_to_numbers_are_found() {
         assert_eq!(public_text("Removes 3 critical findings"), vec!["the severity count \"3 critical\""]);
         assert_eq!(public_text("high: 4"), vec!["the severity count \"high: 4\""]);
@@ -141,8 +163,22 @@ mod tests {
     }
 
     #[test]
+    fn serious_findings_advisories_and_number_words_are_counted() {
+        assert_eq!(public_text("Removes 2 serious findings"), vec!["the severity count \"2 serious\""]);
+        assert_eq!(public_text("serious: 5"), vec!["the severity count \"serious: 5\""]);
+        assert_eq!(public_text("Fixes 3 CVEs"), vec!["the severity count \"3 CVEs\""]);
+        assert_eq!(public_text("Fixes 1 cve"), vec!["the severity count \"1 cve\""]);
+        assert!(public_text("Fixes 4 vulnerabilities").contains(&"the severity count \"4 vulnerabilities\"".to_string()));
+        assert_eq!(public_text("Removes two critical findings"), vec!["the severity count \"two critical\""]);
+        assert_eq!(public_text("Seventeen High and twenty low"), vec!["the severity count \"Seventeen High\"", "the severity count \"twenty low\""]);
+        assert_eq!(public_text("Eleven CVEs"), vec!["the severity count \"Eleven CVEs\""]);
+        assert!(public_text("Someone critical, often high and a highly available pair").is_empty());
+        assert!(public_text("Update prowlarr to 3.1.0.5799 and sonarr to 4.0.11.2680").is_empty());
+    }
+
+    #[test]
     fn addresses_and_internal_hostnames_are_found() {
-        assert_eq!(public_text("Reach 192.168.0.250 now"), vec!["the IP address 192.168.0.250"]);
+        assert_eq!(public_text("Reach 192.0.2.10 now"), vec!["the IP address 192.0.2.10"]);
         assert_eq!(public_text("Reach [fd00::1]:8080"), vec!["the IP address fd00::1"]);
         assert_eq!(public_text("fe80::1ff:fe23:4567:890a is local"), vec!["the IP address fe80::1ff:fe23:4567:890a"]);
         assert_eq!(public_text("http://grafana.monitoring.svc.cluster.local:3000/"), vec!["the internal hostname grafana.monitoring.svc.cluster.local"]);

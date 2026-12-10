@@ -6,17 +6,32 @@ use regex::Regex;
 use serde_json::{Value, json};
 
 use super::Request;
-use crate::api::{ActionKind, Advisory, Decision, Evidence, Location, RemediationOption, RemediationPolicy, Research, Risk, RuntimeFacts};
+use crate::api::{ActionKind, Advisory, Decision, Evidence, Location, RemediationOption, RemediationPolicy, Research, Risk, RuntimeFacts, ValueChange};
+use crate::tools::sanitize;
 
 pub const PROMPT_LIMIT: usize = 24_000;
 pub const MAX_CHANGES: usize = 10;
 pub const MAX_VALUE: usize = 500;
 const SUMMARY_LIMIT: usize = 200;
 const NAME_LIMIT: usize = 80;
+const HARDENING_KEYS: [&str; 11] = [
+    "securityContext",
+    "allowPrivilegeEscalation",
+    "readOnlyRootFilesystem",
+    "runAsNonRoot",
+    "runAsUser",
+    "runAsGroup",
+    "capabilities",
+    "seccompProfile",
+    "automountServiceAccountToken",
+    "privileged",
+    "persistence",
+];
 
 static KEY: LazyLock<Regex> = LazyLock::new(|| {
     Regex::new(r"^[A-Za-z0-9_-]+(?:\.[A-Za-z0-9_-]+|\[[0-9]+\]|\[[A-Za-z0-9_-]+=[^\[\]]+\])*(?:\[\+\])?$").unwrap()
 });
+static SELECTOR: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"\[[^\[\]]*\]").unwrap());
 
 struct Budget {
     advisories: usize,
@@ -82,8 +97,37 @@ fn check_changes(decision: &Decision, option: &RemediationOption, research: &Res
         ensure!(files.contains(change.file.as_str()), "the change of {key} edits {}, which is not a location of the target", clip(&change.file, NAME_LIMIT));
         ensure!(KEY.is_match(&change.key), "{key} is not a valid YAML path");
         ensure!(change.value.chars().count() <= MAX_VALUE, "the value for {key} is longer than {MAX_VALUE} characters");
+        if option.changes.is_empty() {
+            ensure!(hardening_key(&change.key), "{key} is not a security context or persistence setting");
+        } else {
+            ensure!(offered(change, option), "{key} in {} is not one of the changes option {} offers", clip(&change.file, NAME_LIMIT), option.id);
+        }
+        let found = sanitize::public_text(&change.value);
+        ensure!(found.is_empty(), "the value for {key} is not safe to publish: it has {}", found.join(", "));
     }
     Ok(())
+}
+
+fn offered(change: &ValueChange, option: &RemediationOption) -> bool {
+    option.changes.iter().any(|own| own.file == change.file && own.document == change.document && own.key == change.key)
+}
+
+fn hardening_key(key: &str) -> bool {
+    let plain = SELECTOR.replace_all(key, "");
+    let names: Vec<&str> = plain.split('.').collect();
+    let below_persistence = names.iter().position(|name| *name == "persistence").is_some_and(|at| names.len() > at + 2);
+    let leaf = match names.as_slice() {
+        [.., parent, last] => (Some(*parent), *last),
+        [last] => (None, *last),
+        [] => return false,
+    };
+    below_persistence
+        || match leaf {
+            (_, last) if HARDENING_KEYS.contains(&last) => true,
+            (Some("capabilities"), "drop" | "add") => true,
+            (Some("seccompProfile"), "type") => true,
+            _ => false,
+        }
 }
 
 pub fn parse(text: &str) -> anyhow::Result<Decision> {
@@ -136,12 +180,13 @@ fn system(policy: &RemediationPolicy) -> String {
         "- Choose Wait when the fix is not released yet or the change is too risky now.".to_string(),
         format!("- Choose Exception only when no fix exists and runtime evidence shows the vulnerable packages are not loaded; then set exceptionDays to at most {days} and write a justification."),
         format!("- Only an option with requiresAnalyst takes changes: propose concrete changes limited to that option's files, which must be location paths, at most {MAX_CHANGES} of them. key is a dot path such as spec.values.securityContext.runAsNonRoot, with [N] for a list item by position, [name=x] for the list item named x and a trailing [+] to append to a list. value is the new YAML value as text, at most {MAX_VALUE} characters. document is null unless the option's own changes name one. Every other option gets an empty changes list."),
+        "- When the chosen option lists its own changes, use only their file, document and key; you may choose other values. Otherwise change only securityContext settings (allowPrivilegeEscalation, readOnlyRootFilesystem, runAsNonRoot, runAsUser, runAsGroup, privileged, capabilities.drop, capabilities.add, seccompProfile.type), automountServiceAccountToken and persistence entries.".to_string(),
         "- risk is how likely the change is to break the workload: Low, Medium or High.".to_string(),
         "- breakingChanges lists the breaking changes from the release notes that affect this target.".to_string(),
         "- summary is one short English sentence for a status column.".to_string(),
         "- upgradeNotes are short operator notes.".to_string(),
         "- rationale explains the choice in a few sentences; evidence lists the facts it relies on.".to_string(),
-        "- summary, upgradeNotes and breakingChanges can appear in a public pull request: never put advisory ids, vulnerability counts, IP addresses or internal hostnames in them.".to_string(),
+        "- summary, upgradeNotes, breakingChanges and every change value can appear in a public pull request: never put the words vulnerability, vulnerable or exploit, advisory ids, counts of findings, IP addresses or internal hostnames in them.".to_string(),
         "- exceptionDays and justification are null unless the action is Exception.".to_string(),
         "- Answer with a single JSON object that matches the schema and nothing else.".to_string(),
     ]
@@ -493,6 +538,7 @@ mod tests {
         assert!(prompt["options"][0].get("changes").is_none());
         assert!(request.system.contains("at most 30"));
         assert!(request.system.contains("platform security engineer"));
+        assert!(request.system.contains("every change value can appear in a public pull request: never put the words vulnerability, vulnerable or exploit"));
     }
 
     #[test]
@@ -544,8 +590,8 @@ mod tests {
         let mut hardening = decision("hardening", ActionKind::Hardening);
         hardening.changes = vec![
             change("spec.values.controllers.app.containers.app.securityContext.readOnlyRootFilesystem"),
-            change("spec.values.controllers.app.containers[name=app].args[+]"),
-            change("spec.values.persistence[0].readOnly"),
+            change("spec.values.controllers.app.containers[name=app].securityContext.capabilities.drop[+]"),
+            change("spec.values.persistence.tmp.globalMounts[0].readOnly"),
         ];
         assert_eq!(validate(hardening, &research, &policy()).unwrap().changes.len(), 3);
         let mut exception = decision("exception", ActionKind::Exception);
@@ -582,6 +628,57 @@ mod tests {
             bad.changes = vec![change(key)];
             assert!(error(bad).contains("not a valid YAML path"), "{key}");
         }
+    }
+
+    #[test]
+    fn analyst_changes_keep_to_the_keys_the_option_offers() {
+        let key = "spec.values.controllers.app.containers.app.securityContext.readOnlyRootFilesystem";
+        let mut offering = option("harden:C-0017", ActionKind::Hardening, true, 2);
+        offering.changes = vec![ValueChange { document: Some("HelmRelease/prowlarr".into()), ..change(key) }];
+        let research = research(vec![offering]);
+        let policy = policy();
+        let answer = |changes: Vec<ValueChange>| Decision { changes, ..decision("harden:C-0017", ActionKind::Hardening) };
+        let other_value = ValueChange { document: Some("HelmRelease/prowlarr".into()), value: "false".into(), ..change(key) };
+        assert_eq!(validate(answer(vec![other_value]), &research, &policy).unwrap().changes[0].value, "false");
+        let other_key = ValueChange { document: Some("HelmRelease/prowlarr".into()), ..change("spec.values.controllers.app.pod.securityContext.runAsUser") };
+        let error = format!("{:#}", validate(answer(vec![other_key]), &research, &policy).unwrap_err());
+        assert!(error.contains("is not one of the changes option harden:C-0017 offers"), "{error}");
+        let no_document = format!("{:#}", validate(answer(vec![change(key)]), &research, &policy).unwrap_err());
+        assert!(no_document.contains("is not one of the changes"), "{no_document}");
+    }
+
+    #[test]
+    fn free_analyst_changes_are_limited_to_hardening_settings() {
+        let research = standard();
+        let policy = policy();
+        let error = |change: ValueChange| {
+            let mut answer = decision("hardening", ActionKind::Hardening);
+            answer.changes = vec![change];
+            validate(answer, &research, &policy).err().map(|error| format!("{error:#}"))
+        };
+        for key in [
+            "spec.values.persistence",
+            "spec.values.persistence.config.globalMounts[0].path",
+            "spec.values.defaultPodOptions.securityContext.seccompProfile.type",
+            "spec.values.defaultPodOptions.automountServiceAccountToken",
+            "spec.template.spec.containers[name=app].securityContext.capabilities.add[+]",
+            "spec.values.controllers.app.containers.app.securityContext.privileged",
+        ] {
+            assert_eq!(error(change(key)), None, "{key}");
+        }
+        for key in [
+            "spec.values.service.app.type",
+            "spec.values.persistence.tmp",
+            "spec.values.controllers.app.containers.app.args[+]",
+            "spec.values.controllers.app.containers.app.image.tag",
+            "spec.values.ingress.app.annotations.add",
+        ] {
+            assert!(error(change(key)).is_some_and(|text| text.contains("is not a security context or persistence setting")), "{key}");
+        }
+        let unsafe_value = ValueChange { value: "[\"CVE-2024-12345\"]".into(), ..change("spec.values.securityContext.capabilities.drop") };
+        assert!(error(unsafe_value).is_some_and(|text| text.contains("is not safe to publish: it has CVE id CVE-2024-12345")));
+        let address = ValueChange { value: "192.0.2.10".into(), ..change("spec.values.securityContext.runAsUser") };
+        assert!(error(address).is_some_and(|text| text.contains("the IP address 192.0.2.10")));
     }
 
     #[test]

@@ -1,6 +1,7 @@
 use std::sync::Arc;
 use std::time::Duration;
 
+use anyhow::Context as _;
 use futures::StreamExt;
 use kube::ResourceExt;
 use kube::runtime::controller::{self, Action, Controller};
@@ -24,13 +25,31 @@ pub async fn run(ctx: Arc<Context>) {
 }
 
 async fn reconcile(analysis: Arc<Analysis>, ctx: Arc<Context>) -> Result<Action, Error> {
-    let observed = analysis.status.as_ref().and_then(|status| status.observed_generation);
-    if current(analysis.as_ref(), observed) {
-        return Ok(Action::await_change());
-    }
-    let result = analyze(&ctx, &analysis).await;
+    let result = refresh(&ctx, &analysis).await;
     ctx.metrics.reconciled("analysis", result.is_ok());
     Ok(result?)
+}
+
+fn outdated(analysis: &Analysis) -> bool {
+    if analysis.metadata.deletion_timestamp.is_some() {
+        return false;
+    }
+    match &analysis.status {
+        None => true,
+        Some(status) => !current(analysis, status.observed_generation) || !matches!(status.phase, StepPhase::Completed | StepPhase::Failed),
+    }
+}
+
+async fn refresh(ctx: &Context, cached: &Analysis) -> anyhow::Result<Action> {
+    if !outdated(cached) {
+        return Ok(Action::await_change());
+    }
+    let name = cached.name_any();
+    let latest = ctx.api::<Analysis>().get_opt(&name).await.with_context(|| format!("read analysis {name}"))?;
+    let Some(analysis) = latest.filter(outdated) else {
+        return Ok(Action::await_change());
+    };
+    analyze(ctx, &analysis).await
 }
 
 enum Input {
@@ -157,8 +176,35 @@ async fn finish(ctx: &Context, analysis: &Analysis, mut status: AnalysisStatus) 
 
 #[cfg(test)]
 mod tests {
+    use k8s_openapi::apimachinery::pkg::apis::meta::v1::Time;
+
     use super::*;
-    use crate::api::{ActionKind, Decision};
+    use crate::api::{ActionKind, AnalysisSpec, Decision};
+
+    fn analysis(generation: Option<i64>, status: Option<AnalysisStatus>) -> Analysis {
+        let spec = AnalysisSpec { remediation: "prowlarr-0a1b2c3d4e".into(), research: "prowlarr-0a1b2c3d4e".into(), evidence_hash: "abc".into() };
+        let mut object = Analysis::new("prowlarr-0a1b2c3d4e", spec);
+        object.metadata.generation = generation;
+        object.status = status;
+        object
+    }
+
+    fn status(generation: Option<i64>, phase: StepPhase) -> Option<AnalysisStatus> {
+        Some(AnalysisStatus { observed_generation: generation, phase, ..AnalysisStatus::default() })
+    }
+
+    #[test]
+    fn only_unfinished_or_changed_analyses_are_worked_on() {
+        assert!(outdated(&analysis(Some(1), None)));
+        assert!(outdated(&analysis(Some(2), status(Some(1), StepPhase::Completed))));
+        assert!(outdated(&analysis(Some(2), status(None, StepPhase::Running))));
+        assert!(outdated(&analysis(Some(2), status(Some(2), StepPhase::Running))));
+        assert!(!outdated(&analysis(Some(2), status(Some(2), StepPhase::Completed))));
+        assert!(!outdated(&analysis(Some(2), status(Some(2), StepPhase::Failed))));
+        let mut deleted = analysis(Some(1), None);
+        deleted.metadata.deletion_timestamp = Some(serde_json::from_value::<Time>(serde_json::json!("2026-12-10T10:00:00Z")).unwrap());
+        assert!(!outdated(&deleted));
+    }
 
     fn option(requires_analyst: bool, note: &str) -> RemediationOption {
         RemediationOption { id: "bump-2.0.0".into(), action: ActionKind::ImageBump, requires_analyst, notes: vec![note.into()], ..RemediationOption::default() }

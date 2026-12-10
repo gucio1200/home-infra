@@ -10,11 +10,11 @@ use octocrab::models::repos::Object;
 use octocrab::models::{AppId, InstallationId, IssueState};
 use octocrab::params::State;
 use octocrab::params::repos::Reference;
-use octocrab::{EncodingKey, Octocrab};
+use octocrab::{EncodingKey, GitHubError, Octocrab};
 use serde::Deserialize;
 use serde_json::{Value, json};
 
-use super::{Checks, Draft, Forge, PullRequestState, PullState, Release, WorkflowRun};
+use super::{Checks, Draft, Forge, PullRequestState, PullState, Refused, Release, WorkflowRun};
 use crate::api::{PullRequestRef, RepositorySpec};
 use crate::context::Context;
 use crate::tools::repo::{self, Files};
@@ -22,6 +22,7 @@ use crate::tools::repo::{self, Files};
 const MAX_ARCHIVE: usize = 256 * 1024 * 1024;
 const READY: &str = "mutation($id: ID!) { markPullRequestReadyForReview(input: {pullRequestId: $id}) { pullRequest { isDraft } } }";
 const REVERT: &str = "mutation($id: ID!, $title: String!, $body: String!) { revertPullRequest(input: {pullRequestId: $id, title: $title, body: $body}) { revertPullRequest { number url headRefOid } } }";
+const REFUSING_GRAPHQL_ERRORS: [&str; 3] = ["FORBIDDEN", "NOT_FOUND", "UNPROCESSABLE"];
 
 pub struct GitHub {
     client: Octocrab,
@@ -34,8 +35,12 @@ pub struct GitHub {
 
 impl GitHub {
     pub async fn connect(ctx: &Context, repository: &RepositorySpec) -> Result<GitHub> {
+        let credentials = match secret_name(repository) {
+            Some(secret) => credentials(ctx, secret).await?,
+            None => Credentials::Anonymous,
+        };
         Ok(GitHub {
-            client: client(credentials(ctx, &repository.credentials_secret).await?)?,
+            client: client(credentials)?,
             owner: repository.owner.clone(),
             name: repository.name.clone(),
             base: repository.base_branch.clone(),
@@ -81,17 +86,36 @@ impl GitHub {
         Ok(())
     }
 
-    async fn upsert_pull(&self, draft: &Draft) -> Result<PullRequest> {
-        let pulls = self.client.pulls(&self.owner, &self.name);
-        let existing = pulls
+    async fn find_pull(&self, branch: &str) -> Result<Option<PullRequest>> {
+        let page = self
+            .client
+            .pulls(&self.owner, &self.name)
             .list()
             .state(State::Open)
-            .head(format!("{}:{}", self.owner, draft.branch))
+            .head(format!("{}:{branch}", self.owner))
             .per_page(10)
             .send()
             .await
-            .map_err(explain(format!("look up the pull request of {}", draft.branch)))?;
-        match existing.items.into_iter().next() {
+            .map_err(explain(format!("look up the pull request of {branch}")))?;
+        Ok(page.items.into_iter().next())
+    }
+
+    async fn open_pulls(&self) -> Result<Vec<PullRequest>> {
+        let page = self
+            .client
+            .pulls(&self.owner, &self.name)
+            .list()
+            .state(State::Open)
+            .per_page(100)
+            .send()
+            .await
+            .map_err(explain("list the open pull requests"))?;
+        self.client.all_pages(page).await.map_err(explain("list the open pull requests"))
+    }
+
+    async fn upsert_pull(&self, draft: &Draft) -> Result<PullRequest> {
+        let pulls = self.client.pulls(&self.owner, &self.name);
+        match self.find_pull(&draft.branch).await? {
             Some(pull) => pulls
                 .update(pull.number)
                 .title(draft.title.clone())
@@ -129,13 +153,11 @@ impl GitHub {
         pull.node_id.with_context(|| format!("PR #{number} has no node id"))
     }
 
-    async fn graphql(&self, query: &str, variables: Value) -> Result<Value> {
-        let response: Value =
-            self.client.post("/graphql", Some(&json!({"query": query, "variables": variables}))).await.map_err(explain("call the GitHub GraphQL API"))?;
-        let errors: Vec<&str> =
-            response.get("errors").and_then(Value::as_array).into_iter().flatten().filter_map(|error| error.get("message").and_then(Value::as_str)).collect();
+    async fn graphql(&self, action: &str, query: &str, variables: Value) -> Result<Value> {
+        let response: Value = self.client.post("/graphql", Some(&json!({"query": query, "variables": variables}))).await.map_err(explain(action))?;
+        let errors = response.get("errors").and_then(Value::as_array).map(Vec::as_slice).unwrap_or_default();
         if !errors.is_empty() {
-            bail!("GitHub GraphQL: {}", errors.join("; "));
+            return Err(graphql_error(action, errors));
         }
         Ok(response.get("data").cloned().unwrap_or(Value::Null))
     }
@@ -167,21 +189,22 @@ impl Forge for GitHub {
     }
 
     async fn open_pull_requests(&self) -> Result<u32> {
-        let page = self
-            .client
-            .pulls(&self.owner, &self.name)
-            .list()
-            .state(State::Open)
-            .per_page(100)
-            .send()
-            .await
-            .map_err(explain("list the open pull requests"))?;
-        let pulls = self.client.all_pages(page).await.map_err(explain("list the open pull requests"))?;
-        let ours = pulls
+        let ours = self
+            .open_pulls()
+            .await?
             .iter()
             .filter(|pull| operator_branch(pull.head.label.as_deref(), &pull.head.ref_field, &self.owner, &self.branch_prefix))
             .count();
         Ok(u32::try_from(ours).unwrap_or(u32::MAX))
+    }
+
+    async fn open_pull_request(&self, branch: &str) -> Result<Option<PullRequestRef>> {
+        Ok(self.find_pull(branch).await?.as_ref().map(reference))
+    }
+
+    async fn open_revert(&self, number: u64) -> Result<Option<PullRequestRef>> {
+        let pulls = self.open_pulls().await?;
+        Ok(pulls.iter().find(|pull| reverts(pull.head.label.as_deref(), &pull.head.ref_field, &self.owner, number)).map(reference))
     }
 
     async fn propose(&self, draft: &Draft) -> Result<PullRequestRef> {
@@ -191,8 +214,10 @@ impl Forge for GitHub {
         if draft.files.is_empty() {
             bail!("the change for {} has no files", draft.branch);
         }
-        let base = self.head().await?;
-        let commit = self.commit(&base, draft).await?;
+        if draft.base.is_empty() {
+            bail!("the change for {} names no base commit", draft.branch);
+        }
+        let commit = self.commit(&draft.base, draft).await?;
         self.point_branch(&draft.branch, &commit).await?;
         let pull = self.upsert_pull(draft).await?;
         if !draft.labels.is_empty() {
@@ -202,13 +227,7 @@ impl Forge for GitHub {
                 .await
                 .map_err(explain(format!("label PR #{}", pull.number)))?;
         }
-        Ok(PullRequestRef {
-            number: pull.number,
-            url: pull.html_url.map(|url| url.to_string()).unwrap_or_default(),
-            head_sha: commit,
-            checks: String::new(),
-            merged_sha: None,
-        })
+        Ok(PullRequestRef { head_sha: commit, ..reference(&pull) })
     }
 
     async fn pull_request(&self, number: u64) -> Result<PullRequestState> {
@@ -234,13 +253,13 @@ impl Forge for GitHub {
 
     async fn ready(&self, number: u64) -> Result<()> {
         let id = self.node_id(number).await?;
-        self.graphql(READY, json!({"id": id})).await.with_context(|| format!("mark PR #{number} ready for review"))?;
+        self.graphql(&format!("mark PR #{number} ready for review"), READY, json!({"id": id})).await?;
         Ok(())
     }
 
     async fn revert(&self, number: u64, title: &str, body: &str) -> Result<PullRequestRef> {
         let id = self.node_id(number).await?;
-        let data = self.graphql(REVERT, json!({"id": id, "title": title, "body": body})).await.with_context(|| format!("revert PR #{number}"))?;
+        let data = self.graphql(&format!("revert PR #{number}"), REVERT, json!({"id": id, "title": title, "body": body})).await?;
         let created = &data["revertPullRequest"]["revertPullRequest"];
         let reverting = created["number"].as_u64().with_context(|| format!("GitHub did not return the revert of PR #{number}"))?;
         Ok(PullRequestRef {
@@ -325,8 +344,13 @@ struct CommitStatus {
 }
 
 enum Credentials {
+    Anonymous,
     Token(String),
     App { app_id: u64, installation_id: u64, key: EncodingKey },
+}
+
+fn secret_name(repository: &RepositorySpec) -> Option<&str> {
+    Some(repository.credentials_secret.as_str()).filter(|name| !name.is_empty())
 }
 
 async fn credentials(ctx: &Context, secret: &str) -> Result<Credentials> {
@@ -344,6 +368,7 @@ async fn credentials(ctx: &Context, secret: &str) -> Result<Credentials> {
 fn client(credentials: Credentials) -> Result<Octocrab> {
     let builder = Octocrab::builder().set_connect_timeout(Some(Duration::from_secs(10))).set_read_timeout(Some(Duration::from_secs(60)));
     match credentials {
+        Credentials::Anonymous => builder.build().map_err(explain("build the anonymous GitHub client")),
         Credentials::Token(token) => builder.personal_token(token).build().map_err(explain("build the GitHub client")),
         Credentials::App { app_id, installation_id, key } => builder
             .app(AppId(app_id), key)
@@ -359,28 +384,66 @@ fn number(value: &str, secret: &str, key: &str) -> Result<u64> {
 }
 
 fn explain(action: impl Display) -> impl FnOnce(octocrab::Error) -> anyhow::Error {
-    move |error| anyhow!("{action}: {}", describe(&error))
-}
-
-fn describe(error: &octocrab::Error) -> String {
-    match error {
-        octocrab::Error::GitHub { source, .. } => {
-            let details: Vec<String> = source
-                .errors
-                .iter()
-                .flatten()
-                .map(|detail| detail.get("message").and_then(Value::as_str).map_or_else(|| detail.to_string(), str::to_string))
-                .collect();
-            let answer = format!("GitHub answered {} {}", source.status_code.as_u16(), source.message);
-            if details.is_empty() { answer } else { format!("{answer} ({})", details.join("; ")) }
-        }
-        other => other.to_string().lines().next().unwrap_or_default().to_string(),
+    move |error| match &error {
+        octocrab::Error::GitHub { source, .. } if refused(source) => Refused(format!("GitHub refused to {action}: {}", answer(source))).into(),
+        octocrab::Error::GitHub { source, .. } => anyhow!("{action}: GitHub answered {}", answer(source)),
+        other => anyhow!("{action}: {}", other.to_string().lines().next().unwrap_or_default()),
     }
 }
 
+fn answer(source: &GitHubError) -> String {
+    let details: Vec<String> = source
+        .errors
+        .iter()
+        .flatten()
+        .map(|detail| detail.get("message").and_then(Value::as_str).map_or_else(|| detail.to_string(), str::to_string))
+        .collect();
+    let answer = format!("{} {}", source.status_code.as_u16(), source.message);
+    if details.is_empty() { answer } else { format!("{answer} ({})", details.join("; ")) }
+}
+
+fn refused(source: &GitHubError) -> bool {
+    let retry_after = source.headers.as_ref().is_some_and(|headers| headers.contains_key("retry-after"));
+    permanent(source.status_code.as_u16(), &source.message, retry_after)
+}
+
+fn permanent(status: u16, message: &str, retry_after: bool) -> bool {
+    match status {
+        401 | 404 | 422 => true,
+        403 => !retry_after && !message.to_ascii_lowercase().contains("rate limit"),
+        _ => false,
+    }
+}
+
+fn graphql_error(action: &str, errors: &[Value]) -> anyhow::Error {
+    let messages: Vec<&str> = errors.iter().filter_map(|error| error.get("message").and_then(Value::as_str)).collect();
+    let refusal = errors.iter().filter_map(|error| error.get("type").and_then(Value::as_str)).find(|kind| REFUSING_GRAPHQL_ERRORS.contains(kind));
+    match refusal {
+        Some(kind) => Refused(format!("GitHub refused to {action}: {kind} {}", messages.join("; "))).into(),
+        None => anyhow!("{action}: GitHub GraphQL answered {}", messages.join("; ")),
+    }
+}
+
+fn reference(pull: &PullRequest) -> PullRequestRef {
+    PullRequestRef {
+        number: pull.number,
+        url: pull.html_url.as_ref().map(ToString::to_string).unwrap_or_default(),
+        head_sha: pull.head.sha.clone(),
+        checks: String::new(),
+        merged_sha: None,
+    }
+}
+
+fn same_owner(label: Option<&str>, owner: &str) -> bool {
+    label.and_then(|label| label.split_once(':')).is_some_and(|(login, _)| login.eq_ignore_ascii_case(owner))
+}
+
 fn operator_branch(label: Option<&str>, branch: &str, owner: &str, prefix: &str) -> bool {
-    let same_owner = label.and_then(|label| label.split_once(':')).is_some_and(|(login, _)| login.eq_ignore_ascii_case(owner));
-    same_owner && !prefix.is_empty() && branch.starts_with(prefix)
+    same_owner(label, owner) && !prefix.is_empty() && branch.starts_with(prefix)
+}
+
+fn reverts(label: Option<&str>, branch: &str, owner: &str, number: u64) -> bool {
+    same_owner(label, owner) && branch.starts_with(&format!("revert-{number}-"))
 }
 
 fn run_result(status: &str, conclusion: Option<&str>) -> Checks {
@@ -437,5 +500,48 @@ mod tests {
         assert!(!operator_branch(Some("gucio1200:renovate/sonarr"), "renovate/sonarr", "gucio1200", "remediation/"));
         assert!(!operator_branch(None, "remediation/sonarr-0a1b", "gucio1200", "remediation/"));
         assert!(!operator_branch(Some("gucio1200:feature"), "feature", "gucio1200", ""));
+    }
+
+    #[tokio::test]
+    async fn an_empty_secret_name_reads_anonymously() {
+        let _ = rustls::crypto::aws_lc_rs::default_provider().install_default();
+        let repository = |secret: &str| RepositorySpec { credentials_secret: secret.into(), ..RepositorySpec::default() };
+        assert_eq!(secret_name(&repository("")), None);
+        assert_eq!(secret_name(&repository("github")), Some("github"));
+        assert!(client(Credentials::Anonymous).is_ok());
+    }
+
+    #[test]
+    fn client_errors_are_refusals_and_limits_are_retried() {
+        for status in [401, 404, 422] {
+            assert!(permanent(status, "Not Found", false), "{status}");
+        }
+        assert!(permanent(403, "Resource not accessible by integration", false));
+        assert!(!permanent(403, "You have exceeded a secondary rate limit. Please wait a few minutes.", false));
+        assert!(!permanent(403, "API rate limit exceeded for installation ID 1.", false));
+        assert!(!permanent(403, "Forbidden", true));
+        for status in [409, 429, 500, 502, 503] {
+            assert!(!permanent(status, "Server Error", false), "{status}");
+        }
+    }
+
+    #[test]
+    fn graphql_refusals_name_the_action() {
+        let forbidden = [json!({"type": "FORBIDDEN", "message": "Resource not accessible by integration"})];
+        let error = graphql_error("revert PR #5", &forbidden);
+        assert!(error.downcast_ref::<Refused>().is_some());
+        assert_eq!(format!("{error:#}"), "GitHub refused to revert PR #5: FORBIDDEN Resource not accessible by integration");
+        let limited = [json!({"type": "RATE_LIMITED", "message": "API rate limit exceeded"}), json!({"message": "Something went wrong"})];
+        let error = graphql_error("revert PR #5", &limited);
+        assert!(error.downcast_ref::<Refused>().is_none());
+        assert_eq!(format!("{error:#}"), "revert PR #5: GitHub GraphQL answered API rate limit exceeded; Something went wrong");
+    }
+
+    #[test]
+    fn reverts_of_the_owner_are_found_by_branch() {
+        assert!(reverts(Some("gucio1200:revert-5-remediation/sonarr-0a1b"), "revert-5-remediation/sonarr-0a1b", "Gucio1200", 5));
+        assert!(!reverts(Some("gucio1200:revert-55-remediation/sonarr-0a1b"), "revert-55-remediation/sonarr-0a1b", "gucio1200", 5));
+        assert!(!reverts(Some("someone:revert-5-remediation/sonarr-0a1b"), "revert-5-remediation/sonarr-0a1b", "gucio1200", 5));
+        assert!(!reverts(Some("gucio1200:remediation/sonarr-0a1b"), "remediation/sonarr-0a1b", "gucio1200", 5));
     }
 }

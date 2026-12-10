@@ -40,6 +40,7 @@ pub struct PullRequestState {
 #[derive(Clone, Debug, Default)]
 pub struct Draft {
     pub branch: String,
+    pub base: String,
     pub title: String,
     pub body: String,
     pub files: BTreeMap<String, Option<String>>,
@@ -65,6 +66,17 @@ pub struct Release {
     pub prerelease: bool,
 }
 
+#[derive(Debug)]
+pub struct Refused(pub String);
+
+impl std::fmt::Display for Refused {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        formatter.write_str(&self.0)
+    }
+}
+
+impl std::error::Error for Refused {}
+
 #[async_trait]
 pub trait Forge: Send + Sync {
     async fn head(&self) -> anyhow::Result<String>;
@@ -76,6 +88,12 @@ pub trait Forge: Send + Sync {
     async fn revert(&self, number: u64, title: &str, body: &str) -> anyhow::Result<PullRequestRef>;
     async fn dispatch(&self, workflow: &str, git_ref: &str, inputs: &BTreeMap<String, String>) -> anyhow::Result<()>;
     async fn workflow_run(&self, workflow: &str, title: &str, since: DateTime<Utc>) -> anyhow::Result<Option<WorkflowRun>>;
+    async fn open_pull_request(&self, _branch: &str) -> anyhow::Result<Option<PullRequestRef>> {
+        Ok(None)
+    }
+    async fn open_revert(&self, _number: u64) -> anyhow::Result<Option<PullRequestRef>> {
+        Ok(None)
+    }
     async fn releases(&self, _repository: &str) -> anyhow::Result<Vec<Release>> {
         anyhow::bail!("this repository provider cannot read release notes")
     }

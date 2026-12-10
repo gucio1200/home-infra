@@ -13,7 +13,7 @@ use serde_json::Value;
 
 use crate::api::{FileChange, GateCheck, Proposal, ProposalPhase, ProposalSpec, ProposalStatus, PullRequestRef, Replacement, RepositorySpec, ValueChange};
 use crate::context::{Context, Error, current, now};
-use crate::modules::forges::{Checks, Draft, Forge, PullState};
+use crate::modules::forges::{Checks, Draft, Forge, PullState, Refused};
 use crate::tools::repo::Files;
 use crate::tools::{render, sanitize, yamledit};
 
@@ -60,15 +60,21 @@ async fn evaluate(ctx: &Context, proposal: &Proposal, status: &mut ProposalStatu
     *status = ProposalStatus { observed_generation: proposal.metadata.generation, ..ProposalStatus::default() };
     let wait = match attempt(ctx, &proposal.spec, status).await {
         Ok(wait) => wait,
-        Err(error) => {
-            settle(status, ProposalPhase::Pending, format!("Retrying in 5 minutes: {error:#}"));
-            Some(RETRY)
-        }
+        Err(error) => setback(status, &error),
     };
     if status.phase == ProposalPhase::Pending {
         status.observed_generation = None;
     }
     wait
+}
+
+fn setback(status: &mut ProposalStatus, error: &anyhow::Error) -> Option<Duration> {
+    if error.downcast_ref::<Refused>().is_some() {
+        settle(status, ProposalPhase::Failed, format!("{error:#}"));
+        return None;
+    }
+    settle(status, ProposalPhase::Pending, format!("Retrying in 5 minutes: {error:#}"));
+    Some(RETRY)
 }
 
 async fn attempt(ctx: &Context, spec: &ProposalSpec, status: &mut ProposalStatus) -> Result<Option<Duration>> {
@@ -77,10 +83,22 @@ async fn attempt(ctx: &Context, spec: &ProposalSpec, status: &mut ProposalStatus
     if let Some(number) = spec.revert_of {
         return revert(spec, number, forge.as_ref(), status).await;
     }
+    if misconfigured(&spec.branch, &policy.spec.repository, status) {
+        return Ok(None);
+    }
     let snapshot = ctx.snapshot(&policy).await?;
     let renderer = Kustomize { workdir: ctx.settings.workdir.join("proposals") };
-    let gate = gate(spec, &snapshot.files, &policy.spec.repository, &renderer).await;
+    let gate = gate(spec, &snapshot.files, &policy.spec.repository, &renderer).await?;
     submit(spec, &gate, &snapshot.sha, policy.spec.limits.max_open_pull_requests, forge.as_ref(), status).await
+}
+
+fn misconfigured(branch: &str, repository: &RepositorySpec, status: &mut ProposalStatus) -> bool {
+    let problems = branch_problems(branch, repository);
+    if problems.is_empty() {
+        return false;
+    }
+    settle(status, ProposalPhase::Failed, format!("Configuration error: {}", problems.join("; ")));
+    true
 }
 
 async fn follow(ctx: &Context, pull: &PullRequestRef, status: &mut ProposalStatus) -> Option<Duration> {
@@ -124,7 +142,8 @@ pub async fn submit(spec: &ProposalSpec, gate: &Gate, base: &str, limit: u32, fo
         settle(status, ProposalPhase::DryRun, "Dry run: the change passed every check, no pull request was opened".into());
         return Ok(None);
     }
-    if forge.open_pull_requests().await? >= limit {
+    let own = forge.open_pull_request(&spec.branch).await?;
+    if own.is_none() && forge.open_pull_requests().await? >= limit {
         settle(status, ProposalPhase::Gated, "Waiting for a free pull request slot".into());
         return Ok(Some(SLOT_WAIT));
     }
@@ -132,7 +151,7 @@ pub async fn submit(spec: &ProposalSpec, gate: &Gate, base: &str, limit: u32, fo
         settle(status, ProposalPhase::Pending, "The base branch moved, checking the change again".into());
         return Ok(Some(RECHECK));
     }
-    let pull = forge.propose(&gate.draft(spec)).await?;
+    let pull = forge.propose(&gate.draft(spec, base)).await?;
     let message = format!("PR #{} waits for checks", pull.number);
     status.pull_request = Some(PullRequestRef { checks: label(Checks::Pending).into(), ..pull });
     settle(status, ProposalPhase::Draft, message);
@@ -151,7 +170,10 @@ pub async fn revert(spec: &ProposalSpec, number: u64, forge: &dyn Forge, status:
         settle(status, ProposalPhase::DryRun, format!("Dry run: PR #{number} would be reverted"));
         return Ok(None);
     }
-    let pull = forge.revert(number, &spec.title, &spec.body).await?;
+    let pull = match forge.open_revert(number).await? {
+        Some(pull) => pull,
+        None => forge.revert(number, &spec.title, &spec.body).await?,
+    };
     let message = format!("PR #{} reverts PR #{number}", pull.number);
     status.pull_request = Some(PullRequestRef { checks: label(Checks::Pending).into(), ..pull });
     settle(status, ProposalPhase::Open, message);
@@ -216,9 +238,10 @@ impl Gate {
         self.checks.iter().filter(|check| !check.passed).map(|check| format!("{}: {}", check.name, check.message)).collect::<Vec<_>>().join("; ")
     }
 
-    fn draft(&self, spec: &ProposalSpec) -> Draft {
+    fn draft(&self, spec: &ProposalSpec, base: &str) -> Draft {
         Draft {
             branch: spec.branch.clone(),
+            base: base.to_string(),
             title: spec.title.clone(),
             body: spec.body.clone(),
             files: self.changed.iter().map(|(path, content)| (path.clone(), Some(content.clone()))).collect(),
@@ -227,33 +250,40 @@ impl Gate {
     }
 }
 
-#[async_trait]
-pub trait Render: Send + Sync {
-    async fn render(&self, files: &Files, directories: &[String]) -> Result<()>;
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Broken {
+    pub directory: String,
+    pub error: String,
 }
 
-pub async fn gate(spec: &ProposalSpec, base: &Files, repository: &RepositorySpec, renderer: &dyn Render) -> Gate {
+#[async_trait]
+pub trait Render: Send + Sync {
+    async fn render(&self, files: &Files, directories: &[String]) -> Result<Vec<Broken>>;
+}
+
+pub async fn gate(spec: &ProposalSpec, base: &Files, repository: &RepositorySpec, renderer: &dyn Render) -> Result<Gate> {
     let mut files = base.clone();
     let mut checks = vec![
-        verdict("branch", branch_problems(&spec.branch, repository), format!("{} is an operator branch", spec.branch)),
         verdict("paths", path_problems(spec, &repository.path_prefix), within(&repository.path_prefix)),
         verdict("replacements", replace(&mut files, &spec.replacements), count(spec.replacements.len(), "replacement matched", "replacements matched")),
         verdict("values", set_values(&mut files, &spec.changes), count(spec.changes.len(), "value set", "values set")),
         verdict("new-files", create(&mut files, &spec.files), count(spec.files.len(), "new file", "new files")),
     ];
     let changed: Files = files.iter().filter(|(path, content)| base.get(*path) != Some(*content)).map(|(path, content)| (path.clone(), content.clone())).collect();
-    let secrets = secret_problems(base, &changed);
+    let added = added_text(base, &changed);
+    let secrets = findings(&added, sanitize::secrets);
     let leaks = !secrets.is_empty();
     let empty = if changed.is_empty() { vec!["the change does not modify any file".to_string()] } else { Vec::new() };
     checks.push(verdict("yaml", yaml_problems(base, &changed), "every changed YAML file parses".into()));
     checks.push(verdict("not-empty", empty, count(changed.len(), "file changes", "files change")));
     checks.push(screen(spec));
+    checks.push(verdict("public-files", findings(&added, sanitize::public_text), "the added lines are safe to publish".into()));
     checks.push(verdict("secrets", secrets, "no secret-like text is added".into()));
     if checks.iter().all(|check| check.passed) {
-        checks.push(render_check(renderer, &files, &changed).await);
+        checks.push(render_check(renderer, base, &files, &changed).await?);
     }
     let diff = (!leaks).then(|| diff(base, &changed));
-    Gate { checks, changed, diff }
+    Ok(Gate { checks, changed, diff })
 }
 
 pub fn screen(spec: &ProposalSpec) -> GateCheck {
@@ -402,11 +432,15 @@ fn parse(text: &str) -> Result<(), String> {
     serde_saphyr::from_multiple::<Value>(text).map(drop).map_err(|error| error.to_string().lines().next().unwrap_or_default().to_string())
 }
 
-fn secret_problems(base: &Files, changed: &Files) -> Vec<String> {
-    changed
+fn added_text(base: &Files, changed: &Files) -> Vec<(String, String)> {
+    changed.iter().map(|(path, content)| (path.clone(), added_lines(base.get(path).map(String::as_str).unwrap_or_default(), content))).collect()
+}
+
+fn findings(added: &[(String, String)], scan: fn(&str) -> Vec<String>) -> Vec<String> {
+    added
         .iter()
-        .filter_map(|(path, content)| {
-            let found = sanitize::secrets(&added_lines(base.get(path).map(String::as_str).unwrap_or_default(), content));
+        .filter_map(|(path, lines)| {
+            let found = scan(lines);
             (!found.is_empty()).then(|| format!("{path} adds {}", found.join(", ")))
         })
         .collect()
@@ -420,14 +454,27 @@ fn is_kustomization(path: &str) -> bool {
     KUSTOMIZATIONS.iter().any(|name| path == *name || path.ends_with(&format!("/{name}")))
 }
 
-async fn render_check(renderer: &dyn Render, files: &Files, changed: &Files) -> GateCheck {
+async fn render_check(renderer: &dyn Render, base: &Files, files: &Files, changed: &Files) -> Result<GateCheck> {
     let directories = app_directories(files, changed);
-    let (passed, message) = match renderer.render(files, &directories).await {
-        Ok(()) if directories.is_empty() => (true, "no kustomization covers the changed files".to_string()),
-        Ok(()) => (true, format!("kustomize build passed for {}", directories.join(", "))),
-        Err(error) => (false, tail(&format!("{error:#}"), RENDER_TAIL)),
-    };
-    GateCheck { name: "render".into(), passed, message }
+    if directories.is_empty() {
+        return Ok(GateCheck { name: "render".into(), passed: true, message: "no kustomization covers the changed files".into() });
+    }
+    let broken = renderer.render(files, &directories).await?;
+    if broken.is_empty() {
+        return Ok(GateCheck { name: "render".into(), passed: true, message: format!("kustomize build passed for {}", directories.join(", ")) });
+    }
+    let existing: Vec<String> = broken.iter().map(|item| item.directory.clone()).filter(|directory| has_kustomization(base, directory)).collect();
+    let inherited = renderer.render(base, &existing).await?;
+    let caused: Vec<Broken> = broken.into_iter().filter(|item| !inherited.iter().any(|old| old.directory == item.directory)).collect();
+    if caused.is_empty() {
+        bail!("The base does not render: {}", describe(&inherited));
+    }
+    Ok(GateCheck { name: "render".into(), passed: false, message: describe(&caused) })
+}
+
+fn describe(broken: &[Broken]) -> String {
+    let text = broken.iter().map(|item| format!("kustomize build {}: {}", item.directory, item.error)).collect::<Vec<_>>().join("; ");
+    tail(&text, RENDER_TAIL)
 }
 
 fn app_directories(files: &Files, changed: &Files) -> Vec<String> {
@@ -437,12 +484,16 @@ fn app_directories(files: &Files, changed: &Files) -> Vec<String> {
 fn nearest_kustomization(files: &Files, path: &str) -> Option<String> {
     let mut current = path;
     while let Some((parent, _)) = current.rsplit_once('/') {
-        if KUSTOMIZATIONS.iter().any(|name| files.contains_key(&format!("{parent}/{name}"))) {
+        if has_kustomization(files, parent) {
             return Some(parent.to_string());
         }
         current = parent;
     }
     None
+}
+
+fn has_kustomization(files: &Files, directory: &str) -> bool {
+    KUSTOMIZATIONS.iter().any(|name| files.contains_key(&format!("{directory}/{name}")))
 }
 
 struct Kustomize {
@@ -451,9 +502,9 @@ struct Kustomize {
 
 #[async_trait]
 impl Render for Kustomize {
-    async fn render(&self, files: &Files, directories: &[String]) -> Result<()> {
+    async fn render(&self, files: &Files, directories: &[String]) -> Result<Vec<Broken>> {
         if directories.is_empty() {
-            return Ok(());
+            return Ok(Vec::new());
         }
         tokio::fs::create_dir_all(&self.workdir).await.with_context(|| format!("create {}", self.workdir.display()))?;
         let tree = tempfile::Builder::new().prefix("proposal-").tempdir_in(&self.workdir).context("create a directory for rendering")?;
@@ -463,11 +514,20 @@ impl Render for Kustomize {
         }
         let root = tree.path().to_path_buf();
         tokio::task::spawn_blocking(move || write_tree(&root, &copy)).await.context("write the files for rendering")??;
+        let mut broken = Vec::new();
         for directory in directories {
-            render::kustomize_build(tree.path(), directory).await.with_context(|| format!("kustomize build {directory}"))?;
+            match render::kustomize_build(tree.path(), directory).await {
+                Ok(_) => {}
+                Err(error) if environmental(&error) => return Err(error.context(format!("kustomize build {directory} could not run"))),
+                Err(error) => broken.push(Broken { directory: directory.clone(), error: format!("{error:#}") }),
+            }
         }
-        Ok(())
+        Ok(broken)
     }
+}
+
+fn environmental(error: &anyhow::Error) -> bool {
+    error.chain().any(|cause| cause.is::<std::io::Error>() || cause.is::<tokio::time::error::Elapsed>() || cause.to_string().contains(" timed out after "))
 }
 
 fn write_tree(root: &Path, files: &Files) -> Result<()> {
@@ -682,6 +742,8 @@ mod tests {
         open: u32,
         head: String,
         pull: Option<PullRequestState>,
+        own: Option<PullRequestRef>,
+        reverting: Option<PullRequestRef>,
         proposed: Mutex<Vec<Draft>>,
         readied: Mutex<Vec<u64>>,
         reverted: Mutex<Vec<(u64, String, String)>>,
@@ -727,22 +789,41 @@ mod tests {
         async fn workflow_run(&self, _workflow: &str, _title: &str, _since: DateTime<Utc>) -> Result<Option<WorkflowRun>> {
             Ok(None)
         }
+
+        async fn open_pull_request(&self, _branch: &str) -> Result<Option<PullRequestRef>> {
+            Ok(self.own.clone())
+        }
+
+        async fn open_revert(&self, _number: u64) -> Result<Option<PullRequestRef>> {
+            Ok(self.reverting.clone())
+        }
     }
 
     #[derive(Default)]
     struct FakeRender {
-        failure: Option<String>,
+        breaks_on: Option<&'static str>,
+        error: String,
+        unavailable: bool,
         seen: Mutex<Vec<String>>,
+    }
+
+    impl FakeRender {
+        fn breaking(text: &'static str, error: &str) -> FakeRender {
+            FakeRender { breaks_on: Some(text), error: error.into(), ..FakeRender::default() }
+        }
     }
 
     #[async_trait::async_trait]
     impl Render for FakeRender {
-        async fn render(&self, _files: &Files, directories: &[String]) -> Result<()> {
+        async fn render(&self, files: &Files, directories: &[String]) -> Result<Vec<Broken>> {
             self.seen.lock().unwrap().extend(directories.iter().cloned());
-            match &self.failure {
-                Some(text) => anyhow::bail!("{text}"),
-                None => Ok(()),
+            if self.unavailable {
+                anyhow::bail!("create /tmp/remediator/proposals: No space left on device");
             }
+            let breaks = |directory: &String| {
+                self.breaks_on.is_some_and(|text| files.iter().any(|(path, content)| path.starts_with(&format!("{directory}/")) && content.contains(text)))
+            };
+            Ok(directories.iter().filter(|directory| breaks(directory)).map(|directory| Broken { directory: directory.clone(), error: self.error.clone() }).collect())
         }
     }
 
@@ -789,7 +870,7 @@ mod tests {
     }
 
     async fn run_gate(spec: &ProposalSpec) -> Gate {
-        gate(spec, &base(), &repository("k8s/"), &FakeRender::default()).await
+        gate(spec, &base(), &repository("k8s/"), &FakeRender::default()).await.unwrap()
     }
 
     fn check<'a>(gate: &'a Gate, name: &str) -> &'a GateCheck {
@@ -811,10 +892,10 @@ mod tests {
     #[tokio::test]
     async fn clean_bump_passes_every_check() {
         let renderer = FakeRender::default();
-        let gate = gate(&bump(), &base(), &repository("k8s/"), &renderer).await;
+        let gate = gate(&bump(), &base(), &repository("k8s/"), &renderer).await.unwrap();
         assert!(gate.passed(), "{}", gate.problems());
         let names: Vec<&str> = gate.checks.iter().map(|check| check.name.as_str()).collect();
-        assert_eq!(names, ["branch", "paths", "replacements", "values", "new-files", "yaml", "not-empty", "public-text", "secrets", "render"]);
+        assert_eq!(names, ["paths", "replacements", "values", "new-files", "yaml", "not-empty", "public-text", "public-files", "secrets", "render"]);
         assert_eq!(*renderer.seen.lock().unwrap(), vec![APP.to_string()]);
         assert_eq!(check(&gate, "render").message, format!("kustomize build passed for {APP}"));
         assert_eq!(gate.changed.len(), 1);
@@ -834,7 +915,7 @@ mod tests {
         spec.files.push(FileChange { path: "talos/patch.yaml".into(), content: Some("a: 1\n".into()) });
         spec.files.push(FileChange { path: "k8s/../secret.yaml".into(), content: Some("a: 1\n".into()) });
         let renderer = FakeRender::default();
-        let blocked = gate(&spec, &base(), &repository("k8s/"), &renderer).await;
+        let blocked = gate(&spec, &base(), &repository("k8s/"), &renderer).await.unwrap();
         let paths = check(&blocked, "paths");
         assert!(!paths.passed);
         assert!(paths.message.contains(".github/workflows/ci.yaml is under .github/"), "{}", paths.message);
@@ -845,23 +926,26 @@ mod tests {
 
         let mut spec = bump();
         spec.replacements = vec![replacement(".github/workflows/ci.yaml", "push", "pull_request", 1)];
-        let unprefixed = gate(&spec, &base(), &repository(""), &FakeRender::default()).await;
+        let unprefixed = gate(&spec, &base(), &repository(""), &FakeRender::default()).await.unwrap();
         assert!(!check(&unprefixed, "paths").passed);
     }
 
-    #[tokio::test]
-    async fn branches_must_be_operator_branches() {
-        let mut spec = bump();
-        spec.branch = "main".into();
-        let gate = run_gate(&spec).await;
-        let branch = check(&gate, "branch");
-        assert!(!branch.passed);
-        assert!(branch.message.contains("main is not a branch under remediation/"), "{}", branch.message);
-        assert!(branch.message.contains("main is the base branch"), "{}", branch.message);
-        spec.branch = "remediation/a..b".into();
-        assert!(!check(&run_gate(&spec).await, "branch").passed);
-        spec.branch = "remediation/".into();
-        assert!(!check(&run_gate(&spec).await, "branch").passed);
+    #[test]
+    fn bad_branch_settings_fail_instead_of_blocking() {
+        let mut status = ProposalStatus::default();
+        assert!(misconfigured("main", &repository("k8s/"), &mut status));
+        assert_eq!(status.phase, ProposalPhase::Failed);
+        assert_eq!(status.message.as_deref(), Some("Configuration error: main is not a branch under remediation/; main is the base branch"));
+        for branch in ["remediation/a..b", "remediation/", "remediation/x y", ""] {
+            assert!(misconfigured(branch, &repository("k8s/"), &mut ProposalStatus::default()), "{branch}");
+        }
+        let unprefixed = RepositorySpec { branch_prefix: String::new(), ..repository("k8s/") };
+        let mut status = ProposalStatus::default();
+        assert!(misconfigured("remediation/sonarr-0a1b2c3d4e", &unprefixed, &mut status));
+        assert_eq!(status.message.as_deref(), Some("Configuration error: the policy has no branch prefix"));
+        let mut status = ProposalStatus::default();
+        assert!(!misconfigured("remediation/sonarr-0a1b2c3d4e", &repository("k8s/"), &mut status));
+        assert_eq!(status, ProposalStatus::default());
     }
 
     #[tokio::test]
@@ -971,14 +1055,89 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn added_lines_must_be_safe_to_publish() {
+        let mut spec = bump();
+        spec.replacements = vec![replacement(&format!("{APP}/helmrelease.yaml"), "tag: 4.0.11", "tag: 4.0.12 # drops CVE-2024-12345", 1)];
+        let blocked = run_gate(&spec).await;
+        let public = check(&blocked, "public-files");
+        assert!(!public.passed);
+        assert_eq!(public.message, format!("{APP}/helmrelease.yaml adds CVE id CVE-2024-12345"));
+        assert!(blocked.checks.iter().all(|check| check.name != "render"));
+
+        let hosted = HELMRELEASE.replace("    image:\n", "    url: http://sonarr.media.svc.cluster.local\n    image:\n");
+        let tree = files(&[(&format!("{APP}/helmrelease.yaml"), &hosted), (&format!("{APP}/kustomization.yaml"), KUSTOMIZATION)]);
+        let untouched = gate(&bump(), &tree, &repository("k8s/"), &FakeRender::default()).await.unwrap();
+        assert!(untouched.passed(), "{}", untouched.problems());
+    }
+
+    #[tokio::test]
     async fn render_errors_block_with_their_tail() {
-        let renderer = FakeRender { failure: Some(format!("{} accumulating resources: missing.yaml not found", "noise ".repeat(100))), ..FakeRender::default() };
-        let gate = gate(&bump(), &base(), &repository("k8s/"), &renderer).await;
+        let renderer = FakeRender::breaking("tag: 4.0.12", &format!("{} accumulating resources: missing.yaml not found", "noise ".repeat(100)));
+        let gate = gate(&bump(), &base(), &repository("k8s/"), &renderer).await.unwrap();
         let render = check(&gate, "render");
         assert!(!render.passed);
         assert!(render.message.ends_with("accumulating resources: missing.yaml not found"), "{}", render.message);
         assert!(render.message.chars().count() <= RENDER_TAIL + 3);
         assert!(gate.problems().starts_with("render: ..."));
+        assert_eq!(*renderer.seen.lock().unwrap(), vec![APP.to_string(), APP.to_string()]);
+    }
+
+    #[tokio::test]
+    async fn a_base_that_does_not_render_is_retried() {
+        let renderer = FakeRender::breaking("sonarr", "accumulating resources: missing.yaml not found");
+        let error = gate(&bump(), &base(), &repository("k8s/"), &renderer).await.err().expect("an error");
+        assert_eq!(format!("{error:#}"), format!("The base does not render: kustomize build {APP}: accumulating resources: missing.yaml not found"));
+        let mut status = ProposalStatus::default();
+        assert_eq!(setback(&mut status, &error), Some(RETRY));
+        assert_eq!(status.phase, ProposalPhase::Pending);
+        assert!(status.message.as_deref().unwrap_or_default().starts_with("Retrying in 5 minutes: The base does not render"));
+    }
+
+    #[tokio::test]
+    async fn render_infrastructure_problems_are_retried() {
+        let renderer = FakeRender { unavailable: true, ..FakeRender::default() };
+        let error = gate(&bump(), &base(), &repository("k8s/"), &renderer).await.err().expect("an error");
+        assert!(format!("{error:#}").contains("No space left on device"));
+    }
+
+    #[tokio::test]
+    async fn new_directories_that_do_not_render_are_blocked() {
+        let directory = "k8s/apps/media/extra";
+        let mut spec = bump();
+        spec.replacements.clear();
+        spec.files = vec![
+            FileChange { path: format!("{directory}/kustomization.yaml"), content: Some("resources:\n  - ./policy.yaml\n".into()) },
+            FileChange { path: format!("{directory}/policy.yaml"), content: Some("kind: Broken\n".into()) },
+        ];
+        let renderer = FakeRender::breaking("kind: Broken", "no matches for kind Broken");
+        let gate = gate(&spec, &base(), &repository("k8s/"), &renderer).await.unwrap();
+        let render = check(&gate, "render");
+        assert!(!render.passed);
+        assert_eq!(render.message, format!("kustomize build {directory}: no matches for kind Broken"));
+        assert_eq!(*renderer.seen.lock().unwrap(), vec![directory.to_string()]);
+    }
+
+    #[tokio::test]
+    async fn missing_tools_and_timeouts_are_environmental() {
+        let missing = anyhow::Error::new(std::io::Error::from(std::io::ErrorKind::NotFound)).context("run kustomize");
+        assert!(environmental(&missing));
+        let elapsed = tokio::time::timeout(Duration::ZERO, std::future::pending::<()>()).await.unwrap_err();
+        assert!(environmental(&anyhow::Error::new(elapsed).context("kustomize build stopped")));
+        assert!(environmental(&anyhow::anyhow!("kustomize build timed out after 120s")));
+        assert!(!environmental(&anyhow::anyhow!("kustomize build failed: accumulating resources: missing.yaml not found")));
+    }
+
+    #[test]
+    fn refusals_fail_and_other_errors_retry() {
+        let refused = anyhow::Error::new(Refused("GitHub refused to open the pull request: 422 Validation Failed".into())).context("propose the change");
+        let mut status = ProposalStatus::default();
+        assert_eq!(setback(&mut status, &refused), None);
+        assert_eq!(status.phase, ProposalPhase::Failed);
+        assert_eq!(status.message.as_deref(), Some("propose the change: GitHub refused to open the pull request: 422 Validation Failed"));
+        let mut status = ProposalStatus::default();
+        assert_eq!(setback(&mut status, &anyhow::anyhow!("read branch main: GitHub answered 502 Bad Gateway")), Some(RETRY));
+        assert_eq!(status.phase, ProposalPhase::Pending);
+        assert_eq!(status.message.as_deref(), Some("Retrying in 5 minutes: read branch main: GitHub answered 502 Bad Gateway"));
     }
 
     #[test]
@@ -1085,6 +1244,18 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn the_own_open_pull_request_is_updated_even_when_slots_are_full() {
+        let gate = run_gate(&bump()).await;
+        let own = PullRequestRef { number: 3, url: "https://github.com/o/r/pull/3".into(), ..PullRequestRef::default() };
+        let forge = FakeForge { open: 5, head: "base".into(), own: Some(own), ..FakeForge::default() };
+        let mut status = ProposalStatus::default();
+        assert_eq!(submit(&bump(), &gate, "base", 5, &forge, &mut status).await.unwrap(), Some(POLL));
+        assert_eq!(status.phase, ProposalPhase::Draft);
+        assert!(status.pull_request.is_some());
+        assert_eq!(forge.proposed.lock().unwrap().len(), 1);
+    }
+
+    #[tokio::test]
     async fn a_moved_base_is_checked_again() {
         let gate = run_gate(&bump()).await;
         let forge = FakeForge { head: "newer".into(), ..FakeForge::default() };
@@ -1107,6 +1278,7 @@ mod tests {
         let proposed = forge.proposed.lock().unwrap();
         assert_eq!(proposed.len(), 1);
         assert_eq!(proposed[0].branch, "remediation/sonarr-0a1b2c3d4e");
+        assert_eq!(proposed[0].base, "base");
         assert_eq!(proposed[0].labels, vec!["remediation".to_string()]);
         let content = proposed[0].files[&format!("{APP}/helmrelease.yaml")].as_deref().unwrap_or_default();
         assert!(content.contains("tag: 4.0.12") && !content.contains("tag: 4.0.11"));
@@ -1187,13 +1359,32 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn an_open_revert_is_reused() {
+        let spec = ProposalSpec {
+            title: "Revert \"Bump sonarr to 4.0.12\"".into(),
+            body: "Issue:\n- The rollout after the change failed its checks\n\nSolution:\n- Revert the change\n".into(),
+            branch: "remediation/sonarr-0a1b2c3d4e-revert".into(),
+            revert_of: Some(5),
+            ..ProposalSpec::default()
+        };
+        let open = PullRequestRef { number: 11, url: "https://github.com/o/r/pull/11".into(), head_sha: "d00d".into(), ..PullRequestRef::default() };
+        let forge = FakeForge { reverting: Some(open), ..FakeForge::default() };
+        let mut status = ProposalStatus::default();
+        assert_eq!(revert(&spec, 5, &forge, &mut status).await.unwrap(), Some(POLL));
+        assert_eq!(status.phase, ProposalPhase::Open);
+        assert_eq!(status.message.as_deref(), Some("PR #11 reverts PR #5"));
+        assert_eq!(status.pull_request.as_ref().map(|pull| (pull.number, pull.checks.as_str())), Some((11, "pending")));
+        assert!(forge.reverted.lock().unwrap().is_empty());
+    }
+
+    #[tokio::test]
     async fn reverts_with_unsafe_text_are_blocked() {
-        let spec = ProposalSpec { title: "Revert the change on 192.168.0.250".into(), branch: "remediation/x-revert".into(), revert_of: Some(5), ..ProposalSpec::default() };
+        let spec = ProposalSpec { title: "Revert the change on 192.0.2.10".into(), branch: "remediation/x-revert".into(), revert_of: Some(5), ..ProposalSpec::default() };
         let forge = FakeForge::default();
         let mut status = ProposalStatus::default();
         assert_eq!(revert(&spec, 5, &forge, &mut status).await.unwrap(), None);
         assert_eq!(status.phase, ProposalPhase::Blocked);
-        assert_eq!(status.message.as_deref(), Some("public-text: the title has the IP address 192.168.0.250"));
+        assert_eq!(status.message.as_deref(), Some("public-text: the title has the IP address 192.0.2.10"));
         assert!(forge.reverted.lock().unwrap().is_empty());
     }
 }
