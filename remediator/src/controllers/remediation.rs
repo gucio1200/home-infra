@@ -60,6 +60,11 @@ pub fn seed(findings: &[Finding], rejected: &[String]) -> String {
     hex::encode(&hasher.finalize()[..8])
 }
 
+enum Choice {
+    Analyst(Box<Decision>, Option<String>),
+    Fallback(Option<String>),
+}
+
 struct Orchestrator<'a> {
     ctx: &'a Context,
     remediation: &'a Remediation,
@@ -253,7 +258,7 @@ impl<'a> Orchestrator<'a> {
         let actionable = options.iter().any(|option| !matches!(option.action, ActionKind::Wait | ActionKind::NoAction));
         if !actionable {
             let option = options.into_iter().next().unwrap_or_default();
-            return self.act(policy, research, findings, option, None, None).await;
+            return self.act(policy, research, findings, option, Choice::Fallback(None)).await;
         }
         if !policy.spec.analysts.is_empty() {
             let api = self.ctx.api::<Analysis>();
@@ -280,8 +285,13 @@ impl<'a> Orchestrator<'a> {
             self.transition(Phase::Analyzing, format!("Weighing {} options", options.len()));
             return Ok(());
         }
+        let why = match options.iter().filter(|option| option.requires_analyst).count() {
+            0 => None,
+            1 => Some("1 option needs an analyst and the policy defines none".to_string()),
+            count => Some(format!("{count} options need an analyst and the policy defines none")),
+        };
         match options.into_iter().find(|option| !option.requires_analyst) {
-            Some(option) => self.act(policy, research, findings, option, None, None).await,
+            Some(option) => self.act(policy, research, findings, option, Choice::Fallback(why)).await,
             None => {
                 self.settle(policy, Phase::Waiting, "The options need an analyst and none is configured");
                 Ok(())
@@ -301,13 +311,14 @@ impl<'a> Orchestrator<'a> {
         let options = research.status.clone().map(|status| status.options).unwrap_or_default();
         match (status.phase, status.decision) {
             (StepPhase::Completed, Some(decision)) => match options.iter().find(|option| option.id == decision.option).cloned() {
-                Some(option) => self.act(policy, &research, findings, option, Some(decision), status.analyst).await?,
+                Some(option) => self.act(policy, &research, findings, option, Choice::Analyst(Box::new(decision), status.analyst)).await?,
                 None => self.settle(policy, Phase::Failed, format!("The analyst chose an unknown option {}", decision.option)),
             },
             (StepPhase::Completed, None) | (StepPhase::Failed, _) => {
                 let fallback = options.into_iter().find(|option| !option.requires_analyst && !self.status.rejected.contains(&option.id));
+                let why = format!("The analysis gave no decision: {}", status.message.as_deref().unwrap_or("no reason given"));
                 match fallback {
-                    Some(option) => self.act(policy, &research, findings, option, None, None).await?,
+                    Some(option) => self.act(policy, &research, findings, option, Choice::Fallback(Some(why))).await?,
                     None => self.settle(policy, Phase::Failed, status.message.unwrap_or_else(|| "Analysis failed".into())),
                 }
             }
@@ -322,9 +333,12 @@ impl<'a> Orchestrator<'a> {
         research: &Research,
         findings: &[Finding],
         option: RemediationOption,
-        decision: Option<Decision>,
-        analyst: Option<String>,
+        choice: Choice,
     ) -> Result<()> {
+        let (decision, analyst, why) = match choice {
+            Choice::Analyst(decision, analyst) => (Some(*decision), analyst, None),
+            Choice::Fallback(why) => (None, None, why),
+        };
         let action = option.action;
         self.status.decision = Some(DecisionSummary {
             action,
@@ -334,7 +348,7 @@ impl<'a> Orchestrator<'a> {
             analyst,
         });
         if matches!(action, ActionKind::Wait | ActionKind::NoAction) {
-            let reason = decision.map(|decision| decision.summary).filter(|summary| !summary.is_empty());
+            let reason = decision.map(|decision| decision.summary).filter(|summary| !summary.is_empty()).or(why);
             self.settle(policy, Phase::Waiting, reason.unwrap_or_else(|| "Waiting for an upstream fix".into()));
             return Ok(());
         }
