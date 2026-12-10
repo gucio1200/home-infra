@@ -23,7 +23,7 @@ spec:
         - matchLabels:
             app: kagent
         - matchLabels:
-            app.kubernetes.io/name: cve-remediator-trigger
+            k8s:io.kubernetes.pod.namespace: remediator
       toPorts:
         - ports:
             - port: "8083"
@@ -42,21 +42,41 @@ spec:
         - matchLabels:
             app.kubernetes.io/component: controller
             app.kubernetes.io/name: kagent
----
-apiVersion: cilium.io/v2
-kind: CiliumNetworkPolicy
-metadata:
-  name: kagent-github-mcp
-spec:
-  endpointSelector:
-    matchLabels:
-      toolhive-name: github
-  ingress:
-    - fromEndpoints:
+      toPorts:
+        - ports:
+            - port: "8080"
+              protocol: TCP
+  egress:
+    - toEndpoints:
+        - matchLabels:
+            k8s:io.kubernetes.pod.namespace: kube-system
+            k8s-app: kube-dns
+      toPorts:
+        - ports:
+            - port: "53"
+              protocol: ANY
+    - toEndpoints:
         - matchLabels:
             app.kubernetes.io/component: controller
             app.kubernetes.io/name: kagent
+      toPorts:
+        - ports:
+            - port: "8083"
+              protocol: TCP
+    - toEndpoints:
         - matchLabels:
-            app: kagent
+            k8s:io.kubernetes.pod.namespace: ai
+            app.kubernetes.io/instance: litellm
+            app.kubernetes.io/managed-by: litellm-operator
+      toPorts:
+        - ports:
+            - port: "4000"
+              protocol: TCP
+    - toEndpoints:
         - matchLabels:
-            toolhive-name: github
+            k8s:io.kubernetes.pod.namespace: ai
+            toolhive-name: kubescape
+      toPorts:
+        - ports:
+            - port: "8080"
+              protocol: TCP

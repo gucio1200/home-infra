@@ -2,9 +2,9 @@
 apiVersion: kagent.dev/v1alpha2
 kind: RemoteMCPServer
 metadata:
-  name: github
+  name: kubescape
 spec:
-  description: The gucio1200/home-infra repository through a GitHub App
-  url: http://mcp-github-proxy.kagent.svc.cluster.local:8080/mcp
+  description: Read-only Kubescape vulnerability scan results
+  url: http://mcp-kubescape-proxy.ai.svc.cluster.local:8080/mcp
   protocol: STREAMABLE_HTTP
-  timeout: 60s
+  timeout: 180s
