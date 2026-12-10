@@ -14,7 +14,7 @@ use octocrab::{EncodingKey, Octocrab};
 use serde::Deserialize;
 use serde_json::{Value, json};
 
-use super::{Checks, Draft, Forge, PullRequestState, PullState, WorkflowRun};
+use super::{Checks, Draft, Forge, PullRequestState, PullState, Release, WorkflowRun};
 use crate::api::{PullRequestRef, RepositorySpec};
 use crate::context::Context;
 use crate::tools::repo::{self, Files};
@@ -261,6 +261,13 @@ impl Forge for GitHub {
             .send()
             .await
             .map_err(explain(format!("start workflow {workflow}")))
+    }
+
+    async fn releases(&self, repository: &str) -> Result<Vec<Release>> {
+        self.client
+            .get(format!("/repos/{repository}/releases"), Some(&[("per_page", "30")][..]))
+            .await
+            .map_err(explain(format!("read the releases of {repository}")))
     }
 
     async fn workflow_run(&self, workflow: &str, title: &str, since: DateTime<Utc>) -> Result<Option<WorkflowRun>> {

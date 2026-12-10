@@ -5,6 +5,7 @@ use std::sync::Arc;
 
 use async_trait::async_trait;
 use chrono::{DateTime, Utc};
+use serde::Deserialize;
 
 use crate::api::{PullRequestRef, RemediationPolicy};
 use crate::context::Context;
@@ -53,6 +54,17 @@ pub struct WorkflowRun {
     pub conclusion: Option<String>,
 }
 
+#[derive(Clone, Debug, Default, Deserialize)]
+#[serde(default)]
+pub struct Release {
+    pub tag_name: String,
+    pub html_url: String,
+    pub published_at: Option<String>,
+    pub body: Option<String>,
+    pub draft: bool,
+    pub prerelease: bool,
+}
+
 #[async_trait]
 pub trait Forge: Send + Sync {
     async fn head(&self) -> anyhow::Result<String>;
@@ -64,6 +76,9 @@ pub trait Forge: Send + Sync {
     async fn revert(&self, number: u64, title: &str, body: &str) -> anyhow::Result<PullRequestRef>;
     async fn dispatch(&self, workflow: &str, git_ref: &str, inputs: &BTreeMap<String, String>) -> anyhow::Result<()>;
     async fn workflow_run(&self, workflow: &str, title: &str, since: DateTime<Utc>) -> anyhow::Result<Option<WorkflowRun>>;
+    async fn releases(&self, _repository: &str) -> anyhow::Result<Vec<Release>> {
+        anyhow::bail!("this repository provider cannot read release notes")
+    }
 }
 
 pub async fn build(ctx: &Context, policy: &RemediationPolicy) -> anyhow::Result<Arc<dyn Forge>> {
