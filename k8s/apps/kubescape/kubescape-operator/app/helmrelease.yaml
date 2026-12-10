@@ -28,6 +28,7 @@ spec:
     capabilities:
       admissionController: disable
       continuousScan: enable
+      riskAcceptance: enable
     configurations:
       priorityClass:
         enabled: false
