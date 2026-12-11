@@ -1,0 +1,104 @@
+---
+apiVersion: helm.toolkit.fluxcd.io/v2
+kind: HelmRelease
+metadata:
+  name: remediator
+spec:
+  chartRef:
+    kind: OCIRepository
+    name: remediator
+  interval: 1h
+  install:
+    crds: CreateReplace
+  upgrade:
+    crds: CreateReplace
+  values:
+    resources:
+      limits:
+        memory: 8Gi
+    storage:
+      tmpSizeLimit: 40Gi
+    affinity:
+      nodeAffinity:
+        requiredDuringSchedulingIgnoredDuringExecution:
+          nodeSelectorTerms:
+            - matchExpressions:
+                - key: node-role.kubernetes.io/control-plane
+                  operator: DoesNotExist
+    metrics:
+      serviceMonitor:
+        enabled: true
+    dashboard:
+      enabled: true
+    networkPolicy:
+      enabled: true
+      metricsFrom:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: monitoring
+          podSelector:
+            matchLabels:
+              app.kubernetes.io/name: prometheus
+      extraEgress:
+        - to:
+            - namespaceSelector:
+                matchLabels:
+                  kubernetes.io/metadata.name: ai
+              podSelector:
+                matchLabels:
+                  app.kubernetes.io/instance: litellm
+                  app.kubernetes.io/managed-by: litellm-operator
+          ports:
+            - port: 4000
+              protocol: TCP
+        - to:
+            - namespaceSelector:
+                matchLabels:
+                  kubernetes.io/metadata.name: kagent
+              podSelector:
+                matchLabels:
+                  app.kubernetes.io/component: controller
+                  app.kubernetes.io/name: kagent
+          ports:
+            - port: 8083
+              protocol: TCP
+    policy:
+      dryRun: true
+      repository:
+        owner: gucio1200
+        name: home-infra
+        pathPrefix: k8s/
+        credentialsSecret: remediator-github
+      platform: Flux
+      sources:
+        kubescape:
+          postureMinimumSeverity: High
+      patching:
+        registryPrefix: ghcr.io/gucio1200/patched
+        registryAuth:
+          type: DockerConfigSecret
+          secret: ghcr-push
+        signing:
+          secret: cosign-key
+        packageRepository: https://github.com/gucio1200/patched
+      analysts:
+        - name: litellm
+          type: OpenAI
+          endpoint: http://litellm.ai.svc.cluster.local:4000/v1
+          model: remediator
+          credentials:
+            name: remediator-litellm
+            key: key
+          timeoutSeconds: 420
+        - name: kagent
+          type: Kagent
+          endpoint: http://kagent-controller.kagent.svc.cluster.local:8083/api/a2a/kagent/cve-analyst/
+          timeoutSeconds: 600
+      routing:
+        defaultAnalyst: litellm
+        deepAnalyst: kagent
+      notifications:
+        - type: Discord
+          secret:
+            name: remediator-discord
+            key: webhook-url
