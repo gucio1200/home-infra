@@ -21,4 +21,5 @@ resources:
   - selfhosted
   - downloads
   - security
+  - kubescape
   - ai
