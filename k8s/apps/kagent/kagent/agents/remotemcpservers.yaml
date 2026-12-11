@@ -1,0 +1,10 @@
+---
+apiVersion: kagent.dev/v1alpha2
+kind: RemoteMCPServer
+metadata:
+  name: kubescape
+spec:
+  description: Read-only Kubescape vulnerability scan results
+  url: http://mcp-kubescape-proxy.ai.svc.cluster.local:8080/mcp
+  protocol: STREAMABLE_HTTP
+  timeout: 180s

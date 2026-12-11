@@ -1,0 +1,73 @@
+---
+apiVersion: kustomize.toolkit.fluxcd.io/v1
+kind: Kustomization
+metadata:
+  name: kagent-crds
+  namespace: flux-system
+spec:
+  commonMetadata:
+    labels:
+      app.kubernetes.io/name: kagent-crds
+  healthChecks:
+    - apiVersion: helm.toolkit.fluxcd.io/v2
+      kind: HelmRelease
+      name: kagent-crds
+      namespace: kagent
+  interval: 1h
+  path: ./k8s/apps/kagent/kagent/crds
+  prune: true
+  sourceRef:
+    kind: ExternalArtifact
+    name: kagent-kagent
+  targetNamespace: kagent
+  timeout: 5m
+---
+apiVersion: kustomize.toolkit.fluxcd.io/v1
+kind: Kustomization
+metadata:
+  name: kagent
+  namespace: flux-system
+spec:
+  commonMetadata:
+    labels:
+      app.kubernetes.io/name: kagent
+  dependsOn:
+    - name: kagent-crds
+    - name: crunchy-postgres-operator-cluster
+    - name: crunchy-postgres-operator-secretstore
+    - name: external-secrets
+    - name: litellm
+  healthChecks:
+    - apiVersion: helm.toolkit.fluxcd.io/v2
+      kind: HelmRelease
+      name: kagent
+      namespace: kagent
+  interval: 1h
+  path: ./k8s/apps/kagent/kagent/app
+  prune: true
+  sourceRef:
+    kind: ExternalArtifact
+    name: kagent-kagent
+  targetNamespace: kagent
+  timeout: 10m
+---
+apiVersion: kustomize.toolkit.fluxcd.io/v1
+kind: Kustomization
+metadata:
+  name: kagent-agents
+  namespace: flux-system
+spec:
+  commonMetadata:
+    labels:
+      app.kubernetes.io/name: kagent-agents
+  dependsOn:
+    - name: kagent
+  interval: 1h
+  path: ./k8s/apps/kagent/kagent/agents
+  prune: true
+  sourceRef:
+    kind: ExternalArtifact
+    name: kagent-kagent
+  targetNamespace: kagent
+  timeout: 5m
+  wait: false

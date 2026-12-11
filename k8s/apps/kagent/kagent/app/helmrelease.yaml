@@ -1,0 +1,77 @@
+---
+apiVersion: helm.toolkit.fluxcd.io/v2
+kind: HelmRelease
+metadata:
+  name: kagent
+spec:
+  chart:
+    spec:
+      chart: kagent
+      version: 0.10.7
+      sourceRef:
+        kind: HelmRepository
+        name: kagent
+  interval: 1h
+  install:
+    remediation:
+      retries: 3
+  upgrade:
+    cleanupOnFail: true
+    remediation:
+      retries: 3
+  values:
+    rbac:
+      namespaces:
+        - kagent
+    database:
+      postgres:
+        urlFile: /etc/kagent/db/url
+        sessionRetentionDays: 30
+        bundled:
+          enabled: false
+    controller:
+      volumes:
+        - name: db
+          secret:
+            secretName: kagent-db
+      volumeMounts:
+        - name: db
+          mountPath: /etc/kagent/db
+          readOnly: true
+    ui:
+      replicas: 0
+    providers:
+      default: openAI
+      openAI:
+        provider: OpenAI
+        model: claude-sonnet-5-5
+        apiKeySecretRef: litellm-key-kagent
+        apiKeySecretKey: key
+        config:
+          baseUrl: http://litellm.ai.svc.cluster.local:4000/v1
+    kmcp:
+      enabled: false
+    kagent-tools:
+      enabled: false
+    grafana-mcp:
+      enabled: false
+    k8s-agent:
+      enabled: false
+    kgateway-agent:
+      enabled: false
+    istio-agent:
+      enabled: false
+    promql-agent:
+      enabled: false
+    observability-agent:
+      enabled: false
+    argo-rollouts-agent:
+      enabled: false
+    helm-agent:
+      enabled: false
+    cilium-policy-agent:
+      enabled: false
+    cilium-manager-agent:
+      enabled: false
+    cilium-debug-agent:
+      enabled: false
