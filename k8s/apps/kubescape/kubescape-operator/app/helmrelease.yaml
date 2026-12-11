@@ -25,6 +25,9 @@ spec:
   values:
     clusterName: k8s
     excludeNamespaces: kubescape,kube-public,kube-node-lease
+    excludeLabels:
+      app.kubernetes.io/name:
+        - qbittorrent
     capabilities:
       admissionController: disable
       continuousScan: enable
