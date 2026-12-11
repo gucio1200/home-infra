@@ -13,6 +13,7 @@ pub const SERIOUS: [&str; 2] = ["Critical", "High"];
 const OS_PACKAGES: [&str; 5] = ["apk", "deb", "rpm", "alpm", "portage"];
 const SEVERITY_ORDER: [&str; 5] = ["Critical", "High", "Medium", "Low", "Negligible"];
 const SUMMARY_LENGTH: usize = 240;
+const ERROR_LENGTH: usize = 600;
 
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub struct Finding {
@@ -241,7 +242,7 @@ impl Scanner {
         let mut command = Command::new(&self.binary);
         command
             .arg(format!("registry:{reference}"))
-            .args(["-o", "json", "--quiet"])
+            .args(["-o", "json"])
             .env("TMPDIR", scratch)
             .env("GRYPE_DB_AUTO_UPDATE", "false")
             .kill_on_drop(true);
@@ -251,7 +252,7 @@ impl Scanner {
             .with_context(|| format!("run grype on {reference}"))?;
         if !output.status.success() {
             let stderr = String::from_utf8_lossy(&output.stderr);
-            bail!("grype failed on {reference}: {}", stderr.trim().chars().take(400).collect::<String>());
+            bail!("grype failed on {reference}: {}", one_line(&stderr, ERROR_LENGTH));
         }
         Report::from_json(&String::from_utf8_lossy(&output.stdout))
     }
@@ -282,7 +283,7 @@ impl Database {
             .context("run grype db update")?;
         if !output.status.success() {
             let stderr = String::from_utf8_lossy(&output.stderr);
-            bail!("grype db update failed: {}", stderr.trim().chars().take(400).collect::<String>());
+            bail!("grype db update failed: {}", one_line(&stderr, ERROR_LENGTH));
         }
         Ok(())
     }
@@ -443,6 +444,23 @@ echo '{"matches":[]}'"#,
         let scratch = used(root.path());
         assert!(scratch.starts_with(root.path().join("scans")));
         assert!(!scratch.exists());
+    }
+
+    #[tokio::test]
+    async fn failed_scans_report_the_grype_error() {
+        let root = tempfile::tempdir().unwrap();
+        let binary = tool(
+            root.path(),
+            r#"for arg in "$@"; do [ "$arg" = --quiet ] && exit 3; done
+printf '[0002] ERROR failed to catalog:\n  - oci-registry: UNAUTHORIZED: authentication required\n' >&2
+exit 1"#,
+        );
+        let scanner = Scanner { binary, timeout: Duration::from_secs(10), scratch: root.path().join("scans") };
+        let error = scanner.scan("ghcr.io/example/private:1").await.unwrap_err();
+        assert_eq!(
+            error.to_string(),
+            "grype failed on ghcr.io/example/private:1: [0002] ERROR failed to catalog: - oci-registry: UNAUTHORIZED: authentication required"
+        );
     }
 
     #[tokio::test]
