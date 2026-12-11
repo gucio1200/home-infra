@@ -1,4 +1,5 @@
 use std::sync::Arc;
+use std::time::Duration;
 
 use anyhow::Context as _;
 use futures::StreamExt;
@@ -10,9 +11,11 @@ use tracing::info;
 use crate::api::{Research, ResearchStatus, StepPhase};
 use crate::context::{Context, Error, current, now};
 use crate::research;
+use crate::tools::scan::Unavailable;
 
 const STARTED: &str = "Collecting evidence";
 const ATTEMPTS: u32 = 5;
+const DATABASE_WAIT: Duration = Duration::from_secs(60);
 
 pub async fn run(ctx: Arc<Context>) {
     Controller::new(ctx.api::<Research>(), watcher::Config::default())
@@ -65,6 +68,11 @@ async fn refresh(ctx: &Context, cached: &Research) -> anyhow::Result<Action> {
     let mut status = match research::investigate(ctx, &object).await {
         Ok(status) => status,
         Err(error) => {
+            let paused = error.chain().find_map(|cause| cause.downcast_ref::<Unavailable>()).map(|unavailable| waiting(generation, attempts, unavailable));
+            if let Some(status) = paused {
+                ctx.apply_status::<Research, _>(&name, &status).await?;
+                return Ok(Action::requeue(DATABASE_WAIT));
+            }
             let status = retried(generation, attempts + 1, &error);
             ctx.apply_status::<Research, _>(&name, &status).await?;
             if status.phase == StepPhase::Failed {
@@ -79,6 +87,16 @@ async fn refresh(ctx: &Context, cached: &Research) -> anyhow::Result<Action> {
     ctx.apply_status::<Research, _>(&name, &status).await?;
     info!(research = %name, phase = ?status.phase, options = status.option_count, "research finished");
     Ok(Action::await_change())
+}
+
+fn waiting(generation: Option<i64>, attempts: u32, unavailable: &Unavailable) -> ResearchStatus {
+    ResearchStatus {
+        observed_generation: generation,
+        phase: StepPhase::Running,
+        message: Some(unavailable.to_string()),
+        attempts,
+        ..ResearchStatus::default()
+    }
 }
 
 fn retried(generation: Option<i64>, attempts: u32, error: &anyhow::Error) -> ResearchStatus {
@@ -145,5 +163,17 @@ mod tests {
         assert_eq!(last.message.as_deref(), Some("Attempt 5 of 5 failed: GitHub is unreachable"));
         assert!(last.completed_at.is_some());
         assert!(!outdated(&research(Some(4), Some(last))));
+    }
+
+    #[test]
+    fn a_missing_database_waits_without_using_an_attempt() {
+        let error = anyhow::Error::new(Unavailable("unable to download db: connection reset by peer".into())).context("scanning ghcr.io/example/app:1");
+        let unavailable = error.chain().find_map(|cause| cause.downcast_ref::<Unavailable>()).expect("the database error is found");
+        let status = waiting(Some(4), 2, unavailable);
+        assert_eq!(status.phase, StepPhase::Running);
+        assert_eq!(status.attempts, 2);
+        assert_eq!(status.message.as_deref(), Some("Waiting for the vulnerability database: unable to download db: connection reset by peer"));
+        assert!(status.completed_at.is_none());
+        assert!(outdated(&research(Some(4), Some(status))));
     }
 }

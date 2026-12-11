@@ -221,6 +221,18 @@ impl Report {
 
 static SCANS: AtomicU64 = AtomicU64::new(0);
 const DOWNLOAD_PREFIX: &str = "grype-db-download";
+const DATABASE_FILE: &str = "vulnerability.db";
+
+#[derive(Debug)]
+pub struct Unavailable(pub String);
+
+impl std::fmt::Display for Unavailable {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(formatter, "Waiting for the vulnerability database: {}", self.0)
+    }
+}
+
+impl std::error::Error for Unavailable {}
 
 #[derive(Clone)]
 pub struct Scanner {
@@ -286,6 +298,21 @@ impl Database {
             bail!("grype db update failed: {}", one_line(&stderr, ERROR_LENGTH));
         }
         Ok(())
+    }
+
+    pub async fn installed(&self) -> bool {
+        let Some(cache) = &self.cache else {
+            return true;
+        };
+        let Ok(mut entries) = tokio::fs::read_dir(cache).await else {
+            return false;
+        };
+        while let Ok(Some(entry)) = entries.next_entry().await {
+            if tokio::fs::try_exists(entry.path().join(DATABASE_FILE)).await.unwrap_or(false) {
+                return true;
+            }
+        }
+        false
     }
 
     pub async fn clean(&self) {
@@ -489,6 +516,10 @@ exit 1"#,
         let database = Database { binary, cache: Some(cache.clone()), timeout: Duration::from_secs(10) };
         let error = database.update().await.unwrap_err();
         assert_eq!(error.to_string(), "grype db update failed: network down");
+        assert!(!database.installed().await);
+        std::fs::write(cache.join("6").join(DATABASE_FILE), b"").unwrap();
+        assert!(database.installed().await);
+        assert!(Database { cache: None, ..database.clone() }.installed().await);
         let left: Vec<String> = std::fs::read_dir(&cache).unwrap().map(|entry| entry.unwrap().file_name().to_string_lossy().into_owned()).collect();
         assert_eq!(left, vec!["6".to_string()]);
     }

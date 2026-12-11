@@ -61,10 +61,7 @@ pub async fn investigate(ctx: &Context, research: &Research) -> Result<ResearchS
     let patched = current.as_ref().is_some_and(|image| patched_image(&policy, image));
     if let Some(image) = current {
         let reference = image.to_string();
-        let report = match ctx.scan(&policy, &reference).await {
-            Ok(report) => report,
-            Err(error) => return Ok(failed(format!("Scanning {reference} failed: {error:#}"))),
-        };
+        let report = ctx.scan(&policy, &reference).await?;
         evidence.baseline = Some(report.summary());
         evidence.advisories = report.advisories(ADVISORIES);
         let upstream = releases::collect(ctx, &policy, &image, &mut notes).await;

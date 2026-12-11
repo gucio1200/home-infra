@@ -243,6 +243,11 @@ impl<'a> Orchestrator<'a> {
             }
             StepPhase::Completed => self.choose(policy, &research, findings).await?,
             StepPhase::Failed => self.settle(policy, Phase::Failed, status.message.unwrap_or_else(|| "Research failed".into())),
+            StepPhase::Running => {
+                if let Some(message) = status.message.filter(|message| !message.is_empty()) {
+                    self.transition(Phase::Researching, message);
+                }
+            }
             _ => {}
         }
         Ok(None)

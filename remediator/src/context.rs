@@ -22,7 +22,7 @@ use crate::metrics::Metrics;
 use crate::modules::Snapshot;
 use crate::modules::forges::{self, Forge};
 use crate::tools::image::ImageRef;
-use crate::tools::scan::{self, Database, Report, Scanner};
+use crate::tools::scan::{self, Database, Report, Scanner, Unavailable};
 
 #[derive(Debug)]
 pub struct Error(pub anyhow::Error);
@@ -81,17 +81,20 @@ impl Settings {
 const SCAN_TTL: Duration = Duration::from_secs(6 * 3600);
 const DATABASE_REFRESH: Duration = Duration::from_secs(6 * 3600);
 const DATABASE_RETRY: Duration = Duration::from_secs(600);
+const DATABASE_MISSING_RETRY: Duration = Duration::from_secs(60);
 const DATABASE_TIMEOUT: Duration = Duration::from_secs(1800);
 
 #[derive(Default)]
 struct Freshness {
     updated: Option<Instant>,
     failed: Option<Instant>,
+    missing: Option<String>,
 }
 
 impl Freshness {
     fn current(&self) -> bool {
-        self.updated.is_some_and(|at| at.elapsed() < DATABASE_REFRESH) || self.failed.is_some_and(|at| at.elapsed() < DATABASE_RETRY)
+        let retry = if self.missing.is_some() { DATABASE_MISSING_RETRY } else { DATABASE_RETRY };
+        self.updated.is_some_and(|at| at.elapsed() < DATABASE_REFRESH) || self.failed.is_some_and(|at| at.elapsed() < retry)
     }
 }
 
@@ -134,13 +137,13 @@ impl Context {
             return Ok(report.clone());
         }
         let _slot = self.scan_slots.acquire().await?;
-        let _database = self.database().await;
+        let _database = self.database().await?;
         let scanner = Scanner {
             binary: self.settings.grype.clone(),
             timeout: Duration::from_secs(u64::from(policy.spec.limits.scan_timeout_seconds)),
             scratch: self.scratch(),
         };
-        let report = Arc::new(scanner.scan(reference).await.with_context(|| format!("scanning {reference}"))?);
+        let report = Arc::new(scanner.scan(reference).await?);
         let mut scans = self.scans.lock().await;
         scans.retain(|_, (at, _)| at.elapsed() < SCAN_TTL);
         scans.insert(key, (Instant::now(), report.clone()));
@@ -160,23 +163,31 @@ impl Context {
         self.database_updater().clean().await;
     }
 
-    async fn database(&self) -> RwLockReadGuard<'_, Freshness> {
+    async fn database(&self) -> anyhow::Result<RwLockReadGuard<'_, Freshness>> {
         let state = self.database.read().await;
-        if state.current() {
-            return state;
-        }
-        drop(state);
-        let mut state = self.database.write().await;
-        if !state.current() {
-            match self.database_updater().update().await {
-                Ok(()) => state.updated = Some(Instant::now()),
-                Err(error) => {
-                    warn!(error = format!("{error:#}"), "the vulnerability database could not be updated, scanning with the one on disk");
-                    state.failed = Some(Instant::now());
+        let state = if state.current() {
+            state
+        } else {
+            drop(state);
+            let mut state = self.database.write().await;
+            if !state.current() {
+                let updater = self.database_updater();
+                match updater.update().await {
+                    Ok(()) => *state = Freshness { updated: Some(Instant::now()), ..Freshness::default() },
+                    Err(error) => {
+                        let cause = format!("{error:#}");
+                        warn!(error = %cause, "the vulnerability database could not be updated");
+                        state.failed = Some(Instant::now());
+                        state.missing = (!updater.installed().await).then_some(cause);
+                    }
                 }
             }
+            state.downgrade()
+        };
+        match &state.missing {
+            Some(cause) => Err(Unavailable(cause.clone()).into()),
+            None => Ok(state),
         }
-        state.downgrade()
     }
 
     pub fn api<K>(&self) -> Api<K>
