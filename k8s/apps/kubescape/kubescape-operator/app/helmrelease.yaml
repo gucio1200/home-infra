@@ -48,8 +48,3 @@ spec:
           memory: 3Gi
     storage:
       disableVirtualCRDs: true
-      resources:
-        requests:
-          memory: 1Gi
-        limits:
-          memory: 3Gi
