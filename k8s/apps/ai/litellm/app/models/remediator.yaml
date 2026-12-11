@@ -1,0 +1,18 @@
+---
+apiVersion: litellm.home-operations.com/v1alpha1
+kind: LiteLLMModel
+metadata:
+  name: remediator
+spec:
+  modelName: remediator
+  params:
+    model: anthropic/claude-sonnet-5-5
+    apiKeyRef:
+      name: litellm-secret
+      key: ANTHROPIC_API_KEY
+    dropParams: true
+    additional:
+      timeout: 120
+  info:
+    supportsFunctionCalling: true
+    supportsPromptCaching: true

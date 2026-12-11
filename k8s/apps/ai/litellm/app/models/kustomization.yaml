@@ -27,3 +27,4 @@ resources:
   - ./qwen3-6-plus.yaml
   - ./qwen3-8-flash.yaml
   - ./qwen3-8-max.yaml
+  - ./remediator.yaml
