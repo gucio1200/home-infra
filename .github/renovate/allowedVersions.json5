@@ -16,5 +16,11 @@
       matchPackageNames: ["quay.io/ceph/ceph"],
       allowedVersions: "<21",
     },
+    {
+      description: "The image operator manages patched images",
+      matchDatasources: ["docker"],
+      matchPackageNames: ["ghcr.io/gucio1200/patched/**"],
+      enabled: false,
+    },
   ],
 }
