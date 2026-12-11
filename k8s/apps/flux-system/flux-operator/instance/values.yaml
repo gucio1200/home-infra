@@ -3,7 +3,7 @@ commonAnnotations:
 instance:
   distribution:
     # renovate: depName=controlplaneio-fluxcd/distribution datasource=github-releases extractVersion=^v(?<version>.*)$
-    version: "2.10.1"
+    version: "2.10.2"
     artifact: oci://ghcr.io/controlplaneio-fluxcd/flux-operator-manifests:v0.65.0
   components:
     - source-controller
