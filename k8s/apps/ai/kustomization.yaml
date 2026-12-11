@@ -11,4 +11,5 @@ resources:
   - ./litellm-operator/ks.yaml
 #  - ./ollama/ks.yaml
 #  - ./openweb-ui/ks.yaml
+  - ./terraform-mcp/ks.yaml
   - ./toolhive/ks.yaml

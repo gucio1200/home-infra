@@ -115,3 +115,14 @@ spec:
   remoteUrl: http://kubesearch-mcp.ai.svc.cluster.local:3000/mcp
   transport: streamable-http
   allowPrivateEndpoint: true
+---
+apiVersion: toolhive.stacklok.dev/v1beta1
+kind: MCPServerEntry
+metadata:
+  name: terraform
+spec:
+  groupRef:
+    name: mcp-tools
+  remoteUrl: http://terraform-mcp.ai.svc.cluster.local:8080/mcp
+  transport: streamable-http
+  allowPrivateEndpoint: true
