@@ -43,3 +43,9 @@ spec:
       resources:
         requests:
           memory: 3Gi
+    storage:
+      resources:
+        requests:
+          memory: 1Gi
+        limits:
+          memory: 3Gi
