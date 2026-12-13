@@ -27,3 +27,6 @@ spec:
       runAsNonRoot: true
       runAsUser: 1000
       runAsGroup: 1000
+    securityContext:
+      seccompProfile:
+        type: RuntimeDefault
