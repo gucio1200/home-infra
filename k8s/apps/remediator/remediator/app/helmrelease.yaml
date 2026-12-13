@@ -63,7 +63,15 @@ spec:
             - port: 8083
               protocol: TCP
     policy:
-      dryRun: true
+      dryRun: false
+      actions:
+        imageBump: DryRun
+        imagePatch: DryRun
+        chartBump: DryRun
+        valuesImageOverride: DryRun
+        hardening: Propose
+        networkPolicy: DryRun
+        exception: DryRun
       repository:
         owner: gucio1200
         name: home-infra
