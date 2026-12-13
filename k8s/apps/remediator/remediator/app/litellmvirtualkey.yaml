@@ -1,0 +1,17 @@
+---
+apiVersion: litellm.home-operations.com/v1alpha1
+kind: LiteLLMVirtualKey
+metadata:
+  name: remediator
+spec:
+  proxyRef: litellm
+  proxyNamespace: ai
+  secretName: remediator-litellm
+  secretKey: key
+  keyAlias: remediator
+  models:
+    - remediator
+    - gemini-4-argon
+    - gpt-6-luna
+  maxBudget: "30"
+  budgetDuration: 30d

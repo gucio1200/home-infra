@@ -24,3 +24,4 @@ resources:
   - kubescape
   - ai
   - kagent
+  - remediator
