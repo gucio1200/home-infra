@@ -17,6 +17,8 @@ spec:
         runAsGroup: 2000
         runAsNonRoot: true
         runAsUser: 2000
+        seccompProfile:
+          type: RuntimeDefault
     controllers:
       tqm:
         type: cronjob
