@@ -136,6 +136,8 @@ spec:
             fsGroupChangePolicy: "OnRootMismatch"
             runAsGroup: 977
             runAsUser: 977
+            seccompProfile:
+              type: RuntimeDefault
         containers:
           main:
             image:
