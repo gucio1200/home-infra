@@ -10,6 +10,6 @@ spec:
   secretKey: key
   keyAlias: kagent
   models:
-    - claude-sonnet-5-5
+    - claude-opus-5-5
   maxBudget: "30"
   budgetDuration: 30d
