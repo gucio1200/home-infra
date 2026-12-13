@@ -75,11 +75,6 @@ spec:
           postureMinimumSeverity: High
       patching:
         registryPrefix: ghcr.io/gucio1200/patched
-        registryAuth:
-          type: DockerConfigSecret
-          secret: ghcr-push
-        signing:
-          secret: cosign-key
         packageRepository: https://github.com/gucio1200/patched
       analysts:
         - name: litellm
