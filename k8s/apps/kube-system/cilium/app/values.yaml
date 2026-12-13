@@ -90,4 +90,3 @@ securityContext:
       - BPF
 socketLB:
   enabled: true
-  hostNamespaceOnly: true
