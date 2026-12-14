@@ -71,6 +71,7 @@ spec:
 
             general:
               instance_name: K8SJ Search
+              contact_url: https://github.com/gucio1200/home-infra
 
             ui:
               default_theme: simple
