@@ -47,6 +47,12 @@
       "matchDatasources": ["docker"],
       "matchPackageNames": ["docker.io/olirafa/ghostcompanion", "olirafa/ghostcompanion"],
       "prBodyNotes": ["The sync CronJob mounts k8s/apps/selfhosted/ghostfolio/app/ghostcompanion/coinbase.py over the image's Coinbase provider: rebase that file on this release before merging."]
+    },
+    {
+      "description": "SearXNG tags end with a commit hash that changes on every release, so compare the date only",
+      "matchDatasources": ["docker"],
+      "matchPackageNames": ["ghcr.io/searxng/searxng"],
+      "versioning": "regex:^(?<major>\\d+)\\.(?<minor>\\d+)\\.(?<patch>\\d+)-[a-f0-9]+$"
     }
   ],
  }
