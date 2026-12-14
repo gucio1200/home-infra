@@ -19,3 +19,11 @@ spec:
           memory: 160Mi
         limits:
           memory: 256Mi
+      containerSecurityContext:
+        runAsGroup: 65532
+        allowPrivilegeEscalation: false
+        capabilities:
+          drop:
+            - ALL
+        seccompProfile:
+          type: RuntimeDefault
