@@ -13,6 +13,9 @@ spec:
       # homepage needs the ServiceAccount token for its Kubernetes widgets;
       # app-template 5.x stopped mounting it by default
       automountServiceAccountToken: true
+      securityContext:
+        seccompProfile:
+          type: RuntimeDefault
     controllers:
       main:
         pod:
@@ -34,6 +37,11 @@ spec:
                 cpu: 10m
               limits:
                 memory: 200Mi
+            securityContext:
+              allowPrivilegeEscalation: false
+              capabilities:
+                drop:
+                  - NET_RAW
 
     serviceAccount:
       homepage: {}
