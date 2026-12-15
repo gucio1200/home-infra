@@ -25,8 +25,12 @@ spec:
     replicaCount: 1
     webhook:
       replicaCount: 1
+      containerSecurityContext:
+        runAsGroup: 1000
     cainjector:
       replicaCount: 1
+      containerSecurityContext:
+        runAsGroup: 1000
     extraArgs:
       - --dns01-recursive-nameservers=1.1.1.1:53,9.9.9.9:53
       - --dns01-recursive-nameservers-only
@@ -40,3 +44,8 @@ spec:
       servicemonitor:
         enabled: true
         prometheusInstance: monitoring
+    containerSecurityContext:
+      runAsGroup: 1000
+    startupapicheck:
+      containerSecurityContext:
+        runAsGroup: 1000
