@@ -21,6 +21,9 @@ spec:
             runAsGroup: 1000
             fsGroup: 1000
             fsGroupChangePolicy: "OnRootMismatch"
+            seccompProfile:
+              type: RuntimeDefault
+            runAsNonRoot: true
 
         containers:
           app:
@@ -33,6 +36,13 @@ spec:
                 memory: 512Mi
               limits:
                 memory: 512Mi
+        defaultContainerOptions:
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities:
+              drop:
+                - ALL
+            readOnlyRootFilesystem: true
 
     service:
       app:
