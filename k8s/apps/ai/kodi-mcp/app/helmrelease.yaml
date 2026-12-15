@@ -38,7 +38,7 @@ spec:
           app:
             image:
               repository: mcr.microsoft.com/dotnet/runtime-deps
-              tag: 10.0-noble-chiseled-extra@sha256:124ea62c9a1cf8315f4110077c90b3fa76300535d3a80999d15e90c969980481
+              tag: 10.0-noble-chiseled-extra@sha256:d5e30511cfb6103e0c80c1dd6b6e011e29c9da7e6a553b57c5ce71fc03945654
             command: ["/app/KodiMCPSharp"]
             workingDir: /app
             env:
