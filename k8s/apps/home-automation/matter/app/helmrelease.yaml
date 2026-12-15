@@ -17,6 +17,8 @@ spec:
         runAsGroup: 0
         fsGroup: 0
         fsGroupChangePolicy: OnRootMismatch
+        seccompProfile:
+          type: RuntimeDefault
 
     controllers:
       matter:
@@ -60,6 +62,9 @@ spec:
                 memory: 1Gi
             securityContext:
               allowPrivilegeEscalation: false
+              capabilities:
+                drop:
+                  - NET_RAW
 
     service:
       app:
