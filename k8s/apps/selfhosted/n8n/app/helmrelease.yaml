@@ -23,6 +23,7 @@ spec:
             runAsUser: 1000
             seccompProfile:
               type: RuntimeDefault
+            runAsNonRoot: true
 
         containers:
           app:
