@@ -27,6 +27,7 @@ spec:
             runAsGroup: *context
             fsGroup: *context
             fsGroupChangePolicy: "OnRootMismatch"
+            runAsNonRoot: true
 
         containers:
           app:
