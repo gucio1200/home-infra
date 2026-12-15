@@ -13,8 +13,20 @@ spec:
     manager:
       image:
         repository: ghcr.io/dragonflydb/operator
+      securityContext:
+        seccompProfile:
+          type: RuntimeDefault
+        allowPrivilegeEscalation: false
     grafanaDashboard:
       enabled: true
       grafanaOperator:
         enabled: false
       folder: Dragonfly
+    podSecurityContext:
+      seccompProfile:
+        type: RuntimeDefault
+    rbacProxy:
+      securityContext:
+        seccompProfile:
+          type: RuntimeDefault
+        allowPrivilegeEscalation: false
