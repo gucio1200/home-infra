@@ -50,6 +50,8 @@ spec:
                 memory: 1536Mi
               limits:
                 memory: 2560Mi
+            securityContext:
+              allowPrivilegeEscalation: false
 
     service:
       app:
