@@ -15,10 +15,3 @@ spec:
         name: crunchy-userinit
   values:
     fullnameOverride: crunchy-userinit-controller
-    securityContext:
-      allowPrivilegeEscalation: false
-      capabilities:
-        drop:
-          - ALL
-      seccompProfile:
-        type: RuntimeDefault
