@@ -71,3 +71,7 @@ spec:
         retain: true
         globalMounts:
           - path: /data
+    defaultPodOptions:
+      securityContext:
+        seccompProfile:
+          type: RuntimeDefault
