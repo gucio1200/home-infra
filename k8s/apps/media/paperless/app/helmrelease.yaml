@@ -92,6 +92,11 @@ spec:
                 memory: 32Mi
               limits:
                 memory: 128Mi
+            securityContext:
+              allowPrivilegeEscalation: false
+              capabilities:
+                drop:
+                  - NET_RAW
 
     service:
       app:
