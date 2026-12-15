@@ -25,6 +25,8 @@ spec:
             supplementalGroups:
               - 568
               - 100
+            seccompProfile:
+              type: RuntimeDefault
         containers:
           app:
             image:
