@@ -30,6 +30,11 @@ spec:
               requests:
                 cpu: 15m
                 memory: 150Mi
+            securityContext:
+              allowPrivilegeEscalation: false
+              capabilities:
+                drop:
+                  - NET_RAW
     service:
       app:
         ports:
@@ -59,3 +64,7 @@ spec:
     persistence:
       tmp:
         type: emptyDir
+    defaultPodOptions:
+      securityContext:
+        seccompProfile:
+          type: RuntimeDefault
