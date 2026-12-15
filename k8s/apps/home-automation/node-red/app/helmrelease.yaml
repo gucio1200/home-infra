@@ -36,6 +36,11 @@ spec:
                 memory: 512Mi
               limits:
                 memory: 512Mi
+            securityContext:
+              allowPrivilegeEscalation: false
+              capabilities:
+                drop:
+                  - ALL
         defaultContainerOptions:
           securityContext:
             allowPrivilegeEscalation: false
