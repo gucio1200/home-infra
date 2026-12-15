@@ -24,6 +24,3 @@ spec:
         memory: 64Mi
       limits:
         memory: 512Mi
-    securityContext:
-      runAsGroup: 65532
-      allowPrivilegeEscalation: false
