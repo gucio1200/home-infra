@@ -22,3 +22,4 @@ spec:
           - ALL
       seccompProfile:
         type: RuntimeDefault
+      privileged: false
