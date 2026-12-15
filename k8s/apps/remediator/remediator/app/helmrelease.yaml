@@ -79,6 +79,7 @@ spec:
         credentialsSecret: remediator-github
       platform: Flux
       sources:
+        seccompDefault: true
         kubescape:
           postureMinimumSeverity: High
       patching:
