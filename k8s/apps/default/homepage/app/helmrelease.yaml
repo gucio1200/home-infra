@@ -34,6 +34,11 @@ spec:
                 cpu: 10m
               limits:
                 memory: 200Mi
+            securityContext:
+              allowPrivilegeEscalation: false
+              privileged: false
+              seccompProfile:
+                type: RuntimeDefault
 
     serviceAccount:
       homepage: {}
