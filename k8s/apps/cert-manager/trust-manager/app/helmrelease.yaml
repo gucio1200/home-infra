@@ -24,3 +24,6 @@ spec:
     app:
       securityContext:
         runAsGroup: 65532
+    defaultPackage:
+      securityContext:
+        runAsGroup: 65532
