@@ -58,6 +58,8 @@ spec:
                 memory: 1Gi
               limits:
                 memory: 1Gi
+            securityContext:
+              allowPrivilegeEscalation: false
 
     service:
       app:
