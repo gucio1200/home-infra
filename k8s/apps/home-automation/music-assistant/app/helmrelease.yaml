@@ -40,6 +40,8 @@ spec:
             runAsNonRoot: false
             fsGroup: 1000
             fsGroupChangePolicy: OnRootMismatch
+            seccompProfile:
+              type: RuntimeDefault
 
         containers:
           app:
@@ -50,6 +52,9 @@ spec:
               capabilities:
                 add:
                   - NET_BIND_SERVICE
+                drop:
+                - ALL
+              allowPrivilegeEscalation: false
 #            command:
 #              - "/bin/sh"
 #              - "-c"
