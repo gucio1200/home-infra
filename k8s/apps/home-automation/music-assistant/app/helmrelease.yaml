@@ -50,6 +50,9 @@ spec:
               capabilities:
                 add:
                   - NET_BIND_SERVICE
+                drop:
+                - ALL
+              allowPrivilegeEscalation: false
 #            command:
 #              - "/bin/sh"
 #              - "-c"
