@@ -22,7 +22,7 @@ releases:
     namespace: monitoring
     atomic: true
     chart: prometheus-community/prometheus-operator-crds
-    version: 33.0.2
+    version: 34.0.0
 
   - name: cilium
     namespace: kube-system
