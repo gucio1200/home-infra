@@ -20,3 +20,7 @@ spec:
       retries: 3
   uninstall:
     keepHistory: false
+  values:
+    app:
+      securityContext:
+        runAsGroup: 65532
