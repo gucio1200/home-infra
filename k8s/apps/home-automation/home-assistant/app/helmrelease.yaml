@@ -94,6 +94,8 @@ spec:
                 memory: 2Gi
               limits:
                 memory: 4Gi
+            securityContext:
+              allowPrivilegeEscalation: false
           code-server:
             image:
               repository: ghcr.io/coder/code-server
@@ -121,6 +123,10 @@ spec:
                 cpu: 10m
               limits:
                 memory: 512Mi
+            securityContext:
+              capabilities:
+                drop:
+                  - NET_RAW
 
     service:
       app:
