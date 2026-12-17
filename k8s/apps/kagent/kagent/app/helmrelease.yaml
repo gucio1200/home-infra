@@ -39,7 +39,7 @@ spec:
           mountPath: /etc/kagent/db
           readOnly: true
     ui:
-      replicas: 0
+      replicas: 1
     providers:
       default: openAI
       openAI:
