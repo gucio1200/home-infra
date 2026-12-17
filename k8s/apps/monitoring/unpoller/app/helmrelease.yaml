@@ -55,6 +55,13 @@ spec:
                 memory: 100Mi
               limits:
                 memory: 500Mi
+        defaultContainerOptions:
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities:
+              drop:
+                - ALL
+            readOnlyRootFilesystem: true
 
     service:
       app:
