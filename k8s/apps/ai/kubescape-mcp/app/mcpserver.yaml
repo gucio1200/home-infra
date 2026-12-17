@@ -4,7 +4,7 @@ kind: MCPServer
 metadata:
   name: kubescape
 spec:
-  image: quay.io/kubescape/kubescape-cli:v4.0.21@sha256:d10c4ead8317bba10834e42cbbb40d1939c55359846eafc95d0bc2cb1ca7fb2e
+  image: quay.io/kubescape/kubescape-cli:v4.0.23@sha256:48bf3e3c7e85062550ee15ef07b15f5bc21f4226f3811a64bca4e42f3dd15870
   transport: stdio
   proxyMode: streamable-http
   proxyPort: 8080
