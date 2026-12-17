@@ -27,6 +27,12 @@ spec:
         defaultMode: 420
     serviceMonitor:
       enabled: false
+    containerSecurityContext:
+      allowPrivilegeEscalation: false
+      capabilities:
+        drop:
+          - ALL
+      runAsGroup: 1000
   postRenderers:
     - kustomize:
         patches:
