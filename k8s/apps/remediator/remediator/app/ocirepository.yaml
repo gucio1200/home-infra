@@ -9,7 +9,7 @@ spec:
     mediaType: application/vnd.cncf.helm.chart.content.v1.tar+gzip
     operation: copy
   ref:
-    tag: 0.1.100
+    tag: 0.1.107
   url: oci://ghcr.io/gucio1200/charts/remediator
   verify:
     provider: cosign
