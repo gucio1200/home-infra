@@ -137,6 +137,7 @@ spec:
             fsGroupChangePolicy: "OnRootMismatch"
             runAsGroup: 977
             runAsUser: 977
+            runAsNonRoot: true
         containers:
           main:
             image:
@@ -183,11 +184,7 @@ spec:
             securityContext:
               allowPrivilegeEscalation: false
               capabilities:
-                add:
-                  - CHOWN
-                  - DAC_OVERRIDE
-                  - SETGID
-                  - SETUID
+                add: []
                 drop:
                   - ALL
               readOnlyRootFilesystem: true
