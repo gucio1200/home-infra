@@ -39,6 +39,9 @@ spec:
               privileged: false
               seccompProfile:
                 type: RuntimeDefault
+              capabilities:
+                drop:
+                  - ALL
 
     serviceAccount:
       homepage: {}
