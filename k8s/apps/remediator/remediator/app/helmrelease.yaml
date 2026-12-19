@@ -62,6 +62,17 @@ spec:
           ports:
             - port: 8083
               protocol: TCP
+    customResources:
+      apiGroups:
+        - ceph.rook.io
+        - cert-manager.io
+        - external-secrets.io
+        - kagent.dev
+        - keda.sh
+        - litellm.home-operations.com
+        - monitoring.coreos.com
+        - toolhive.stacklok.dev
+        - volsync.backube
     policy:
       dryRun: false
       actions:
@@ -98,6 +109,9 @@ spec:
           type: Kagent
           endpoint: http://kagent-controller.kagent.svc.cluster.local:8083/api/a2a/kagent/cve-analyst/
           timeoutSeconds: 600
+      trial:
+        storageClassCopyLimitsGi:
+          ceph-block: 200
       routing:
         defaultAnalyst: litellm
         deepAnalyst: kagent
