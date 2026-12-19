@@ -82,6 +82,11 @@ spec:
         repoName: repo1
         options:
           - --type=full
+      sidecars:
+        pgbackrest:
+          resources:
+            requests:
+              cpu: 500m
       repos:
         - name: repo1
           schedules:

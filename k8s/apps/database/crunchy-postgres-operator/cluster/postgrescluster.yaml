@@ -118,6 +118,11 @@ spec:
       metadata:
         labels:
           app.kubernetes.io/name: crunchy-postgres-backup
+      sidecars:
+        pgbackrest:
+          resources:
+            requests:
+              cpu: 100m
       repos:
         - name: repo1 # Minio
           s3: &minio
