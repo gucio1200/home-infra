@@ -366,6 +366,8 @@ controlPlane:
           extraArgs:
             rotate-server-certificates: "true"
           extraConfig:
+            imageGCHighThresholdPercent: 65
+            imageGCLowThresholdPercent: 60
             maxPods: 150
             serializeImagePulls: false
           nodeIP:
