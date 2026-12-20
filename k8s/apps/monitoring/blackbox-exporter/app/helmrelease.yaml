@@ -49,8 +49,7 @@ spec:
       readOnlyRootFilesystem: true
       allowPrivilegeEscalation: false
       capabilities:
-        add:
-          - NET_RAW
+        add: []
     serviceMonitor:
       enabled: true
       defaults:
