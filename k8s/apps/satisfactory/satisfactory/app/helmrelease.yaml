@@ -29,6 +29,7 @@ spec:
         fsGroupChangePolicy: "OnRootMismatch"
         seccompProfile:
           type: RuntimeDefault
+        runAsNonRoot: true
 
     controllers:
       main:
@@ -71,6 +72,7 @@ spec:
               capabilities:
                 drop:
                  - ALL
+              readOnlyRootFilesystem: true
 
     service:
       tcp:
