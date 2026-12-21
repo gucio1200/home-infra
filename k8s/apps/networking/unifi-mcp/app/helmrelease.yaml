@@ -17,7 +17,7 @@ spec:
           app:
             image:
               repository: ghcr.io/sirkirby/unifi-network-mcp
-              tag: 0.60.1@sha256:68d34bf242d706d2d7bed989c319ce99bccd1d581f037d2ce439ec903a50c0c0
+              tag: 0.60.3@sha256:b5b87767a6318e477ea98ef501d8efafb3c60163c98ba7a00a6785dcdc506967
             env:
               UNIFI_MCP_HTTP_ENABLED: "true"
               UNIFI_MCP_HOST: 0.0.0.0
