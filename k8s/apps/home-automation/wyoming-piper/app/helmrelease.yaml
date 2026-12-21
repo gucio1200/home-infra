@@ -50,6 +50,7 @@ spec:
               privileged: false
               seccompProfile:
                 type: RuntimeDefault
+              readOnlyRootFilesystem: true
             resources:
               requests:
                 cpu: 100m
