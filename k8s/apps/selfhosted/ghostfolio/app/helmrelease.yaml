@@ -28,7 +28,7 @@ spec:
           app:
             image:
               repository: docker.io/ghostfolio/ghostfolio
-              tag: 3.107.0
+              tag: 3.109.0
             env:
               TZ: Europe/Warsaw
               ROOT_URL: https://ghostfolio.k8sj.io
