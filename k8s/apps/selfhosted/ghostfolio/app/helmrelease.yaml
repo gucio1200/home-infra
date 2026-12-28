@@ -181,7 +181,7 @@ spec:
           app:
             image:
               repository: docker.io/olirafa/ghostcompanion
-              tag: 3.4.1
+              tag: 3.4.2
             env:
               HOME: /tmp
               GHOSTFOLIO_BASE_URL: https://ghostfolio.k8sj.io
