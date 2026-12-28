@@ -56,7 +56,6 @@ spec:
         - ceph.rook.io
         - cert-manager.io
         - external-secrets.io
-        - kagent.dev
         - keda.sh
         - litellm.home-operations.com
         - monitoring.coreos.com
