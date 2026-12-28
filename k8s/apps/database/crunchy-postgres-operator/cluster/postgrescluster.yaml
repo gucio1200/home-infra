@@ -87,11 +87,6 @@ spec:
         - ghostfolio
       password:
         type: AlphaNumeric
-    - name: kagent
-      databases:
-        - kagent
-      password:
-        type: AlphaNumeric
 
   backups:
     pgbackrest:
