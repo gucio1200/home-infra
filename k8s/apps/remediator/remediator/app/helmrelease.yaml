@@ -51,17 +51,6 @@ spec:
           ports:
             - port: 4000
               protocol: TCP
-        - to:
-            - namespaceSelector:
-                matchLabels:
-                  kubernetes.io/metadata.name: kagent
-              podSelector:
-                matchLabels:
-                  app.kubernetes.io/component: controller
-                  app.kubernetes.io/name: kagent
-          ports:
-            - port: 8083
-              protocol: TCP
     customResources:
       apiGroups:
         - ceph.rook.io
@@ -76,12 +65,12 @@ spec:
     policy:
       dryRun: false
       actions:
-        imageBump: DryRun
+        imageBump: Propose
         imagePatch: DryRun
         chartBump: DryRun
-        valuesImageOverride: DryRun
+        valuesImageOverride: Propose
         hardening: Propose
-        networkPolicy: DryRun
+        networkPolicy: Disabled
         exception: DryRun
       repository:
         owner: gucio1200
@@ -105,16 +94,20 @@ spec:
             name: remediator-litellm
             key: key
           timeoutSeconds: 420
-        - name: kagent
-          type: Kagent
-          endpoint: http://kagent-controller.kagent.svc.cluster.local:8083/api/a2a/kagent/cve-analyst/
+        - name: litellm-deep
+          type: OpenAI
+          endpoint: http://litellm.ai.svc.cluster.local:4000/v1
+          model: claude-opus-5-5
+          credentials:
+            name: remediator-litellm
+            key: key
           timeoutSeconds: 600
       trial:
         storageClassCopyLimitsGi:
           ceph-block: 200
       routing:
         defaultAnalyst: litellm
-        deepAnalyst: kagent
+        deepAnalyst: litellm-deep
       notifications:
         - type: Discord
           secret:
