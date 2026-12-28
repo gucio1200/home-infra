@@ -23,5 +23,4 @@ resources:
   - security
   - kubescape
   - ai
-  - kagent
   - remediator
