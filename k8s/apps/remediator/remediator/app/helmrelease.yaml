@@ -69,7 +69,6 @@ spec:
         chartBump: DryRun
         valuesImageOverride: Propose
         hardening: Propose
-        networkPolicy: Disabled
         exception: DryRun
       repository:
         owner: gucio1200
