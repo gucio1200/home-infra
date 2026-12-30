@@ -8,6 +8,7 @@
     "github>gucio1200/home-infra//.github/renovate/groups.json5",
     "github>gucio1200/home-infra//.github/renovate/clusters.json5",
     "github>gucio1200/home-infra//.github/renovate/grafanaDashboards.json5",
+    "github>gucio1200/home-infra//.github/renovate/patchedImages.json5",
   ],
   "flux": {
     "managerFilePatterns": ["/k8s/.+\\.ya?ml$/"]
