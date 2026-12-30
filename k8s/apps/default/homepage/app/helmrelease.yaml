@@ -61,6 +61,10 @@ spec:
             namespace: networking
 
     persistence:
+      config-dir:
+        type: emptyDir
+        globalMounts:
+          - path: /app/config
       config:
         type: configMap
         name: homepage-config
