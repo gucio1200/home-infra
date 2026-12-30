@@ -78,8 +78,8 @@ spec:
         containers:
           app:
             image:
-              repository: registry.hub.docker.com/library/redis
-              tag: 8.12-alpine@sha256:7c001f908c1ff6b7cb87fabf75dce17abea4de0f4a4a1e26d94a43a7c2a4ddb2
+              repository: ghcr.io/gucio1200/patched/registry.hub.docker.com/library/redis
+              tag: 8.12-alpine-patched@sha256:3fde222166543030ae2d6e82df03b5759fa2b754871b10c16550035adb9c7a13
             securityContext: *security
             args: [--save, '', --appendonly, 'no']
             resources:
