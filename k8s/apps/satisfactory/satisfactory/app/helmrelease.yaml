@@ -37,8 +37,8 @@ spec:
         containers:
           satisfactory:
             image:
-              repository: wolveix/satisfactory-server
-              tag: v1.10.0
+              repository: ghcr.io/gucio1200/patched/docker.io/wolveix/satisfactory-server
+              tag: v1.10.0-patched@sha256:3653b9cf26481823bef74737942d8eea2838352d482dfdb471d288863f26c919
             env:
              - name: TZ
                value: Europe/Warsaw
