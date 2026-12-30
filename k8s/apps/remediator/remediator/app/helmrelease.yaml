@@ -83,10 +83,7 @@ spec:
       patching:
         registryPrefix: ghcr.io/gucio1200/patched
         packageRepository: https://github.com/gucio1200/patched
-        packageWorkflow: create-package.yaml
-        registryAuth:
-          type: DockerConfigSecret
-          secret: patched-images-push
+        packageWorkflow: publish-image.yaml
         nodeSelector:
           topology.kubernetes.io/zone: w
       analysts:
