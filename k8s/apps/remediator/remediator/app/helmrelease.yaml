@@ -65,7 +65,7 @@ spec:
       dryRun: false
       actions:
         imageBump: Propose
-        imagePatch: DryRun
+        imagePatch: Propose
         chartBump: DryRun
         valuesImageOverride: Propose
         hardening: Propose
