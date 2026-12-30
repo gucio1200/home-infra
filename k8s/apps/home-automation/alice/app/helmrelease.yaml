@@ -13,7 +13,6 @@ spec:
     defaultPodOptions:
       automountServiceAccountToken: false
       enableServiceLinks: false
-      priorityClassName: alice
       securityContext:
         fsGroup: 2000
         fsGroupChangePolicy: OnRootMismatch
