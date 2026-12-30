@@ -413,3 +413,7 @@ worker:
     - *kubeletPatch
     - *ntpPatch
     - *sysctlPatch
+    - |-
+      machine:
+        sysctls:
+          user.max_user_namespaces: "11255"
