@@ -146,7 +146,7 @@ spec:
         type: image
         image:
           repository: ghcr.io/gucio1200/frigate-models
-          tag: 1.0.0@sha256:31e28c1218f5cb57e1123b81f2d22e334a00bf5f938a5beb40150721cdcf2054
+          tag: 1.1.0@sha256:efd4cbed6ee6dfde16316f1ca96f12104731984a457668fa405023fbba42b5a2
       config:
         type: configMap
         name: frigate-config
