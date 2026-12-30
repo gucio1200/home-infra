@@ -142,6 +142,10 @@ spec:
     persistence:
       data:
         existingClaim: frigate
+        globalMounts:
+          - path: /data
+          - path: /config/model_cache
+            subPath: model_cache
       model:
         type: image
         image:

@@ -373,4 +373,18 @@ cameras:
         - path: rtsp://127.0.0.1:8554/camera_6
           roles:
             - detect
+classification:
+  custom:
+    dog:
+      threshold: 0.6
+      object_config:
+        objects:
+          - dog
+        classification_type: sub_label
+    cat:
+      threshold: 0.7
+      object_config:
+        objects:
+          - cat
+        classification_type: sub_label
 version: 0.18-0
