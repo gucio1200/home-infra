@@ -208,7 +208,7 @@ spec:
         type: image
         image:
           repository: ghcr.io/gucio1200/alice
-          tag: 0.6.5@sha256:a0907d51c44478b1f21241192ad1c20ebd174de7cbbdbda0ba735682b9f5f84e
+          tag: 0.6.5@sha256:844e07fb9e2b0315523e01dd2c1ce7e540249fbcd826dd56209eda794095b48c
         advancedMounts:
           alice:
             app:
