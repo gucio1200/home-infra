@@ -33,8 +33,8 @@ spec:
         containers:
           app:
             image:
-              repository: ghcr.io/advplyr/audiobookshelf
-              tag: 3.0.1@sha256:75bb72d40f0bc36791f24c3a1aef95cd4ddab3e1e39ad5eab9ea4fca91a9ef69
+              repository: ghcr.io/gucio1200/patched/ghcr.io/advplyr/audiobookshelf
+              tag: 3.0.1-patched@sha256:fd84c435352cff45dd815781dbf6a4ce88a805bdfa67b1ff1db082df0139bd93
             env:
               AUDIOBOOKSHELF_UID: 568
               AUDIOBOOKSHELF_GID: 568
