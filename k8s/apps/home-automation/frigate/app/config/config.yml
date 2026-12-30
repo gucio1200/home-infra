@@ -18,8 +18,8 @@ model:
   height: 320
   input_tensor: nchw
   input_dtype: float
-  path: /data/models/yolov9-s-320.onnx
-  labelmap_path: /labelmap/coco-80.txt
+  path: /model/model.onnx
+  labelmap_path: /model/labels.txt
 ffmpeg:
 #  global_args: ["-hide_banner", "-loglevel", "warning"]
   hwaccel_args: preset-intel-qsv-h264 #preset-vaapi #preset-intel-qsv-h264
