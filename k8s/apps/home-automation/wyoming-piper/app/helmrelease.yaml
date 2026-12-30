@@ -72,6 +72,10 @@ spec:
         retain: true
         globalMounts:
           - path: /data
+      tmp:
+        type: emptyDir
+        globalMounts:
+          - path: /tmp
     defaultPodOptions:
       securityContext:
         seccompProfile:
