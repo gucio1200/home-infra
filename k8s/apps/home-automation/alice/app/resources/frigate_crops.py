@@ -35,7 +35,7 @@ def get_snapshot(event_id):
         if error.code in (502, 503, 504):
             raise
         return None
-    return cv2.imdecode(numpy.frombuffer(raw, numpy.uint8), cv2.IMREAD_COLOR)
+    return cv2.imdecode(numpy.frombuffer(raw, numpy.uint8), cv2.IMREAD_COLOR) if raw else None
 
 
 def crop(image, region, size):
