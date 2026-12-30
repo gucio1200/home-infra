@@ -28,8 +28,8 @@ spec:
         containers:
           app:
             image:
-              repository: docker.io/rhasspy/wyoming-whisper
-              tag: 3.13.0@sha256:7f7a34703ccf5ba6bb9343be6c9194caa9422ef2be0cdadb2ea577f092b3dfdd
+              repository: ghcr.io/gucio1200/patched/docker.io/rhasspy/wyoming-whisper
+              tag: 3.13.0-patched@sha256:ede3cb1772b657f358c9904860ac6108013aa769556c550903e1847585ec3b18
             args:
               - --model
               - small.en
