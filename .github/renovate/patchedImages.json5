@@ -1,0 +1,51 @@
+{
+  "$schema": "https://docs.renovatebot.com/renovate-schema.json",
+  "customManagers": [
+    {
+      "customType": "regex",
+      "description": "Update patched images in Helm values from the upstream image and write its name back",
+      "managerFilePatterns": ["/(^|/)k8s/.+\\.ya?ml$/"],
+      "matchStrings": ["repository: (?<patched>ghcr\\.io/gucio1200/patched/)?(?<depName>[\\w./-]+)(?<indentation>\\s+)tag: [\"']?(?<currentValue>[\\w.-]+?)(?:-patched)?@(?<currentDigest>sha256:[a-f0-9]{64})[\"']?"],
+      "depTypeTemplate": "{{#if patched}}patched-image{{else}}upstream-image{{/if}}",
+      "autoReplaceStringTemplate": "repository: {{{depName}}}{{{indentation}}}tag: {{{newValue}}}@{{{newDigest}}}",
+      "datasourceTemplate": "docker"
+    },
+    {
+      "customType": "regex",
+      "description": "The same for Helm values with a separate registry",
+      "managerFilePatterns": ["/(^|/)k8s/.+\\.ya?ml$/"],
+      "matchStrings": ["registry: (?<registry>[\\w.-]+)(?<indentation>\\s+)repository: (?<patched>gucio1200/patched/)?(?<repository>[\\w./-]+)\\s+tag: [\"']?(?<currentValue>[\\w.-]+?)(?:-patched)?@(?<currentDigest>sha256:[a-f0-9]{64})[\"']?"],
+      "depNameTemplate": "{{#unless patched}}{{{registry}}}/{{/unless}}{{{repository}}}",
+      "depTypeTemplate": "{{#if patched}}patched-image{{else}}upstream-image{{/if}}",
+      "autoReplaceStringTemplate": "registry: {{{replace '/.+' '' depName}}}{{{indentation}}}repository: {{{replace '^[^/]+/' '' depName}}}{{{indentation}}}tag: {{{newValue}}}@{{{newDigest}}}",
+      "datasourceTemplate": "docker"
+    },
+    {
+      "customType": "regex",
+      "description": "The same for a whole reference on one line",
+      "managerFilePatterns": ["/(^|/)k8s/.+\\.ya?ml$/"],
+      "matchStrings": ["(?<patched>ghcr\\.io/gucio1200/patched/)?(?<depName>[\\w./-]+):(?<currentValue>[\\w.-]+?)(?:-patched)?@(?<currentDigest>sha256:[a-f0-9]{64})"],
+      "depTypeTemplate": "{{#if patched}}patched-image{{else}}upstream-image{{/if}}",
+      "autoReplaceStringTemplate": "{{{depName}}}:{{{newValue}}}@{{{newDigest}}}",
+      "datasourceTemplate": "docker"
+    }
+  ],
+  "packageRules": [
+    {
+      "description": "Only the managers above update patched images",
+      "matchPackageNames": ["ghcr.io/gucio1200/patched/**"],
+      "enabled": false
+    },
+    {
+      "description": "The managers above also match upstream names, or Renovate would reject its own edit; the built-in managers update those",
+      "matchDepTypes": ["upstream-image"],
+      "enabled": false
+    },
+    {
+      "description": "A patched image never has the upstream digest, and a replacement would be written under the patched name",
+      "matchDepTypes": ["patched-image"],
+      "matchUpdateTypes": ["digest", "replacement"],
+      "enabled": false
+    }
+  ]
+}
