@@ -1,0 +1,254 @@
+---
+apiVersion: helm.toolkit.fluxcd.io/v2
+kind: HelmRelease
+metadata:
+  name: alice
+spec:
+  chartRef:
+    kind: OCIRepository
+    name: alice
+  interval: 30m
+  timeout: 15m
+  values:
+    defaultPodOptions:
+      automountServiceAccountToken: false
+      enableServiceLinks: false
+      securityContext:
+        fsGroup: 2000
+        fsGroupChangePolicy: OnRootMismatch
+        runAsGroup: 2000
+        runAsNonRoot: true
+        runAsUser: 2000
+        seccompProfile:
+          type: RuntimeDefault
+    controllers:
+      alice:
+        pod:
+          affinity:
+            podAntiAffinity:
+              preferredDuringSchedulingIgnoredDuringExecution:
+                - weight: 100
+                  podAffinityTerm:
+                    labelSelector:
+                      matchLabels:
+                        app.kubernetes.io/name: frigate
+                    topologyKey: kubernetes.io/hostname
+          nodeSelector:
+            feature.node.kubernetes.io/cpu-cpuid.AVX2: "true"
+          terminationGracePeriodSeconds: 5
+        initContainers:
+          config:
+            image: &image
+              repository: docker.io/ultralytics/ultralytics
+              tag: 8.4.265-python-export@sha256:9284a9ed3214ac1c307cfdcca194b9e08747edc5146e8e839f4f99a99e440707
+            command:
+              - cp
+              - --update=none
+              - /config/alice.conf
+              - /data/alice.conf
+            securityContext: &securityContext
+              allowPrivilegeEscalation: false
+              readOnlyRootFilesystem: true
+              capabilities:
+                drop:
+                  - ALL
+        containers:
+          app:
+            image: *image
+            command:
+              - taskset
+              - --cpu-list
+              - 0-2
+              - python3
+              - /app/alice.py
+              - --conf
+              - /data/alice.conf
+            env:
+              HOME: /tmp
+              TZ: Europe/Warsaw
+              YOLO_AUTOINSTALL: "false"
+              YOLO_CONFIG_DIR: /tmp
+              YOLO_OFFLINE: "true"
+            probes:
+              liveness: &probe
+                enabled: true
+                custom: true
+                spec: &probeSpec
+                  httpGet: &probeRequest
+                    path: /api/version
+                    port: &port 8080
+                  periodSeconds: 30
+                  timeoutSeconds: 10
+                  failureThreshold: 5
+              readiness: *probe
+              startup:
+                enabled: true
+                custom: true
+                spec:
+                  httpGet: *probeRequest
+                  periodSeconds: 5
+                  failureThreshold: 60
+            resources:
+              requests:
+                cpu: 50m
+                memory: 512Mi
+              limits:
+                memory: 4Gi
+            securityContext: *securityContext
+      crops:
+        type: cronjob
+        cronjob:
+          schedule: "*/10 * * * *"
+          concurrencyPolicy: Forbid
+          activeDeadlineSeconds: 1200
+          backoffLimit: 0
+          successfulJobsHistory: 1
+          failedJobsHistory: 1
+          ttlSecondsAfterFinished: 3600
+        pod:
+          affinity:
+            podAffinity:
+              requiredDuringSchedulingIgnoredDuringExecution:
+                - labelSelector:
+                    matchLabels:
+                      app.kubernetes.io/controller: alice
+                      app.kubernetes.io/name: alice
+                  topologyKey: kubernetes.io/hostname
+        containers:
+          app:
+            image: *image
+            command:
+              - python3
+              - /config/frigate_crops.py
+            env:
+              FRIGATE_URL: http://frigate.home-automation.svc.cluster.local:5000
+              KEEP_DAYS: "30"
+              OUTPUT_DIR: /frigate
+              RUN_SECONDS: "480"
+            resources:
+              requests:
+                cpu: 10m
+                memory: 128Mi
+              limits:
+                memory: 512Mi
+            securityContext: *securityContext
+    service:
+      app:
+        controller: alice
+        ports:
+          http:
+            port: *port
+    route:
+      app:
+        annotations:
+          gethomepage.dev/enabled: "true"
+          gethomepage.dev/description: Training pictures and models for Frigate
+          gethomepage.dev/group: Security
+          gethomepage.dev/icon: mdi-image-search-outline
+          gethomepage.dev/name: ALICE
+          gethomepage.dev/app: alice
+        hostnames: ["{{ .Release.Name }}.k8sj.io"]
+        parentRefs:
+          - name: envoy-internal
+            namespace: networking
+        rules:
+          - matches:
+              - method: GET
+              - method: POST
+                headers:
+                  - name: Sec-Fetch-Site
+                    value: same-origin
+            backendRefs:
+              - identifier: app
+                port: *port
+    networkpolicies:
+      alice:
+        controller: alice
+        policyTypes:
+          - Ingress
+          - Egress
+        rules:
+          ingress:
+            - from:
+                - namespaceSelector:
+                    matchLabels:
+                      kubernetes.io/metadata.name: networking
+                  podSelector:
+                    matchLabels:
+                      gateway.networking.k8s.io/gateway-name: envoy-internal
+              ports:
+                - port: *port
+      crops:
+        controller: crops
+        policyTypes:
+          - Ingress
+          - Egress
+        rules:
+          egress:
+            - to:
+                - namespaceSelector:
+                    matchLabels:
+                      kubernetes.io/metadata.name: kube-system
+                  podSelector:
+                    matchLabels:
+                      k8s-app: kube-dns
+              ports:
+                - port: 53
+                  protocol: UDP
+                - port: 53
+                  protocol: TCP
+            - to:
+                - podSelector:
+                    matchLabels:
+                      app.kubernetes.io/name: frigate
+              ports:
+                - port: 5000
+    persistence:
+      app:
+        type: image
+        image:
+          repository: ghcr.io/gucio1200/alice
+          tag: 0.6.5@sha256:a0907d51c44478b1f21241192ad1c20ebd174de7cbbdbda0ba735682b9f5f84e
+        advancedMounts:
+          alice:
+            app:
+              - path: /app
+      config:
+        type: configMap
+        name: alice-configmap
+        advancedMounts:
+          alice:
+            config:
+              - path: /config
+          crops:
+            app:
+              - path: /config
+      crops:
+        type: persistentVolumeClaim
+        accessMode: ReadWriteOnce
+        size: 5Gi
+        storageClass: ceph-block
+        suffix: crops
+        advancedMounts:
+          alice:
+            app:
+              - path: /frigate
+                readOnly: true
+          crops:
+            app:
+              - path: /frigate
+      data:
+        existingClaim: alice
+        advancedMounts:
+          alice:
+            config:
+              - path: /data
+            app:
+              - path: /data
+      tmp:
+        type: emptyDir
+        sizeLimit: 2Gi
+        advancedMounts:
+          alice:
+            app:
+              - path: /tmp
