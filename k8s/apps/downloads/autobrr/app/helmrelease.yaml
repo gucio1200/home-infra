@@ -25,8 +25,8 @@ spec:
         containers:
           app:
             image:
-              repository: ghcr.io/autobrr/autobrr
-              tag: v1.94.0
+              repository: ghcr.io/gucio1200/patched/ghcr.io/autobrr/autobrr
+              tag: v1.94.0-patched@sha256:9ea4eeca6f319d8e9ec59a3510b18cccd8713c8c171f0b19dd670eae18ff2cc1
             env:
               AUTOBRR__CHECK_FOR_UPDATES: "false"
               AUTOBRR__HOST: 0.0.0.0
