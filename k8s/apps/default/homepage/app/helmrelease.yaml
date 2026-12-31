@@ -81,3 +81,7 @@ spec:
             path: /app/config/services.yaml
           - subPath: widgets.yaml
             path: /app/config/widgets.yaml
+      tmp:
+        type: emptyDir
+        globalMounts:
+          - path: /tmp
