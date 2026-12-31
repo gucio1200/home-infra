@@ -114,14 +114,14 @@ spec:
                       app.kubernetes.io/controller: alice
                       app.kubernetes.io/name: alice
                   topologyKey: kubernetes.io/hostname
-        containers:
-          app:
+        initContainers:
+          fetch:
             image: *image
             command:
               - python3
               - /config/frigate_crops.py
             env:
-              FRIGATE_URL: http://frigate.home-automation.svc.cluster.local:5000
+              FRIGATE_URL: &frigateUrl http://frigate.home-automation.svc.cluster.local:5000
               KEEP_DAYS: "30"
               OUTPUT_DIR: /frigate
               RUN_SECONDS: "480"
@@ -131,6 +131,34 @@ spec:
                 memory: 128Mi
               limits:
                 memory: 512Mi
+            securityContext: *securityContext
+        containers:
+          app:
+            image: *image
+            command:
+              - taskset
+              - --cpu-list
+              - 3-4
+              - python3
+              - /config/label_crops.py
+            env:
+              CLIPS_DIR: /frigate/clips
+              DATABASE: /data/checked.db
+              DATASET_DIR: /data/datasets/moje-kamery
+              FIRST_DAY: "2026-12-31"
+              FRIGATE_URL: *frigateUrl
+              MODELS: /data/models/yolo26s-moje-kamery.pt,/data/judges/yolo11x.pt,/data/judges/yolo26x.pt
+              RUN_SECONDS: "480"
+              TZ: Europe/Warsaw
+              YOLO_AUTOINSTALL: "false"
+              YOLO_CONFIG_DIR: /tmp
+              YOLO_OFFLINE: "true"
+            resources:
+              requests:
+                cpu: 10m
+                memory: 128Mi
+              limits:
+                memory: 2Gi
             securityContext: *securityContext
     service:
       app:
@@ -221,8 +249,9 @@ spec:
             config:
               - path: /config
           crops:
-            app:
+            fetch: &config
               - path: /config
+            app: *config
       crops:
         type: persistentVolumeClaim
         accessMode: ReadWriteOnce
@@ -235,8 +264,11 @@ spec:
               - path: /frigate
                 readOnly: true
           crops:
+            fetch:
+              - path: /frigate
             app:
               - path: /frigate
+                readOnly: true
       data:
         existingClaim: alice
         advancedMounts:
@@ -245,10 +277,16 @@ spec:
               - path: /data
             app:
               - path: /data
+          crops:
+            app:
+              - path: /data
       tmp:
         type: emptyDir
         sizeLimit: 2Gi
         advancedMounts:
           alice:
+            app:
+              - path: /tmp
+          crops:
             app:
               - path: /tmp
