@@ -95,8 +95,8 @@ spec:
 
           app:
             image:
-              repository: unixology/ledfx
-              tag: "11081659"
+              repository: ghcr.io/gucio1200/patched/docker.io/unixology/ledfx
+              tag: "11081659-patched@sha256:1ccc6f896da5bdb3b2f76262110d8057472fcdf216c103265015de918dcd5b86"
             env:
               PULSE_SERVER: "unix:/home/ledfx/.config/pulse/pulseaudio.socket"
               PULSECLIENTMODE: "1"
