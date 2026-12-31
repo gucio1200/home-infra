@@ -17,8 +17,8 @@ spec:
         containers:
           app:
             image:
-              repository: ghcr.io/jeff-nasseri/mikrotik-mcp
-              tag: 0.24.0@sha256:d8815a3d9b9ef46679e1c70db01c153ea4a11a3dc4300ce9b9d4ee7dca252602
+              repository: ghcr.io/gucio1200/patched/ghcr.io/jeff-nasseri/mikrotik-mcp
+              tag: 0.24.0-patched@sha256:b40e409afd6042ffe8aa2c79df35c3301b138a61fc7f3904a75479a1467be5f6
             env:
               MIKROTIK_MCP__TRANSPORT: streamable-http
               MIKROTIK_MCP__HOST: 0.0.0.0
