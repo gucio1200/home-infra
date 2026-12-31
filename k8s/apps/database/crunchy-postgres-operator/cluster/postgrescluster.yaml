@@ -87,6 +87,15 @@ spec:
         - ghostfolio
       password:
         type: AlphaNumeric
+    - name: hindsight
+      databases:
+        - hindsight
+      password:
+        type: AlphaNumeric
+
+  databaseInitSQL:
+    name: crunchy-postgres-init-sql
+    key: init.sql
 
   backups:
     pgbackrest:

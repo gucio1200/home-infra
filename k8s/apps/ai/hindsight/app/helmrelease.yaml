@@ -1,0 +1,124 @@
+---
+apiVersion: helm.toolkit.fluxcd.io/v2
+kind: HelmRelease
+metadata:
+  name: hindsight
+spec:
+  chartRef:
+    kind: OCIRepository
+    name: hindsight
+  interval: 30m
+  timeout: 20m
+  values:
+    existingSecret: hindsight-secret
+    databaseUrl: postgresql://hindsight:$(POSTGRES_PASSWORD)@postgres-primary.database.svc:5432/hindsight?sslmode=verify-full&sslrootcert=/etc/postgres-ca/ca.crt
+
+    api:
+      image:
+        repository: ghcr.io/vectorize-io/hindsight-api
+        tag: 1.4.1@sha256:1725126377c91ae634eb2cdac6056f9344402780e89bbbc1b05b9df11b2b70fc
+      strategy:
+        type: Recreate
+      automountServiceAccountToken: false
+      env:
+        TZ: Europe/Warsaw
+        OMP_NUM_THREADS: "4"
+        HINDSIGHT_API_LLM_PROVIDER: none
+        HINDSIGHT_API_EMBEDDINGS_LOCAL_MODEL: BAAI/bge-m3
+        HINDSIGHT_API_MODEL_INIT_TIMEOUT: "840"
+        HINDSIGHT_API_RERANKER_PROVIDER: rrf
+        HINDSIGHT_API_ENABLE_KB: "false"
+        HINDSIGHT_API_ENABLE_RERANKING: "false"
+        HINDSIGHT_API_ENABLE_GRAPH_RETRIEVAL: "false"
+        HINDSIGHT_API_ENABLE_TEXT_SEARCH: "false"
+        HINDSIGHT_API_ENABLE_TEMPORAL_RETRIEVAL: "false"
+        HINDSIGHT_API_SESSION_DROP_SAVED_TURNS: "true"
+        HINDSIGHT_API_SESSION_INDEX_TOOL_OUTPUT: "false"
+        HINDSIGHT_API_TENANT_EXTENSION: hindsight_api.extensions.builtin.tenant:ApiKeyTenantExtension
+        HINDSIGHT_API_DB_POOL_MIN_SIZE: "2"
+        HINDSIGHT_API_DB_POOL_MAX_SIZE: "15"
+        HINDSIGHT_API_WORKER_ID: hindsight-api
+        HINDSIGHT_API_WORKER_MAX_SLOTS: "4"
+      startupProbe:
+        httpGet:
+          path: /health/live
+          port: 8888
+        periodSeconds: 10
+        failureThreshold: 90
+      resources:
+        requests:
+          cpu: 100m
+          memory: 2Gi
+        limits:
+          cpu: null
+          memory: 6Gi
+      persistence:
+        modelCache:
+          enabled: true
+          size: 10Gi
+      extraVolumes:
+        - name: pg-ca
+          secret:
+            secretName: hindsight-pg-ca
+        - name: tmp
+          emptyDir: {}
+      extraVolumeMounts:
+        - name: pg-ca
+          mountPath: /etc/postgres-ca
+          readOnly: true
+        - name: tmp
+          mountPath: /tmp
+
+    controlPlane:
+      enabled: false
+
+    postgresql:
+      enabled: false
+      external:
+        existingSecret: hindsight-db-secret
+        existingSecretPasswordKey: password
+
+    gatewayApi:
+      enabled: true
+      hostnames:
+        - hindsight.k8sj.io
+      parentRefs:
+        - name: envoy-internal
+          namespace: networking
+      paths:
+        - path: /v1
+          service: api
+        - path: /version
+          service: api
+        - path: /health
+          service: api
+
+    podAnnotations:
+      reloader.stakater.com/auto: "true"
+
+    podSecurityContext:
+      runAsNonRoot: true
+      runAsUser: 1000
+      runAsGroup: 1000
+      fsGroup: 1000
+      fsGroupChangePolicy: OnRootMismatch
+      seccompProfile:
+        type: RuntimeDefault
+
+    securityContext:
+      allowPrivilegeEscalation: false
+      readOnlyRootFilesystem: true
+      capabilities:
+        drop:
+          - ALL
+
+    affinity:
+      nodeAffinity:
+        preferredDuringSchedulingIgnoredDuringExecution:
+          - weight: 100
+            preference:
+              matchExpressions:
+                - key: feature.node.kubernetes.io/cpu-cpuid.AVX2
+                  operator: In
+                  values:
+                    - "true"

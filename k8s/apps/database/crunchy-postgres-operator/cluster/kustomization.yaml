@@ -6,3 +6,9 @@ resources:
   - ./externalsecret.yaml
   - ./postgrescluster.yaml
   - ./podmonitor.yaml
+configMapGenerator:
+  - name: crunchy-postgres-init-sql
+    files:
+      - ./resources/init.sql
+    options:
+      disableNameSuffixHash: true
