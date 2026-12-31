@@ -67,6 +67,8 @@ spec:
               allowPrivilegeEscalation: false
               capabilities: { drop: ["ALL"] }
               readOnlyRootFilesystem: true
+              runAsUser: 65532
+              runAsGroup: 65532
             resources:
               requests:
                 cpu: 250m
