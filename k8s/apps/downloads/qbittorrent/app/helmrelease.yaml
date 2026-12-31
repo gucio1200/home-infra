@@ -35,8 +35,8 @@ spec:
           app:
             nameOverride: qbittorrent
             image:
-              repository: ghcr.io/home-operations/qbittorrent
-              tag: 5.3.2
+              repository: ghcr.io/gucio1200/patched/ghcr.io/home-operations/qbittorrent
+              tag: 5.3.2-patched@sha256:fac4395732f9f0f8d6ba68d439d7b210441fb7c3ebe44fa0146748d3043b6f9c
             env:
               QBT_WEBUI_PORT: &port 8080
             probes:
