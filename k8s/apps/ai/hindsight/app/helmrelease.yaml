@@ -28,6 +28,14 @@ spec:
         HINDSIGHT_API_MODEL_INIT_TIMEOUT: "840"
         HINDSIGHT_API_RERANKER_PROVIDER: rrf
         HINDSIGHT_API_ENABLE_KB: "false"
+        HINDSIGHT_API_MCP_ENABLED_TOOLS: recall
+        HINDSIGHT_API_MCP_SERVER_INSTRUCTIONS: >-
+          Memory of past sessions and notes: decisions, preferences, how things are
+          set up and what was tried before. Call recall with a short question before
+          asking the user about something settled earlier, and when a task touches a
+          topic that may have come up before. Results describe the past, so check the
+          current state before acting on them.
+        HINDSIGHT_API_MCP_STATELESS: "true"
         HINDSIGHT_API_ENABLE_RERANKING: "false"
         HINDSIGHT_API_ENABLE_GRAPH_RETRIEVAL: "false"
         HINDSIGHT_API_ENABLE_TEXT_SEARCH: "false"
@@ -87,6 +95,8 @@ spec:
           namespace: networking
       paths:
         - path: /v1
+          service: api
+        - path: /mcp
           service: api
         - path: /version
           service: api
