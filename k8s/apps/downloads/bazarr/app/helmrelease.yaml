@@ -30,8 +30,8 @@ spec:
         containers:
           app:
             image:
-              repository: ghcr.io/home-operations/bazarr
-              tag: 1.6.3
+              repository: ghcr.io/gucio1200/patched/ghcr.io/home-operations/bazarr
+              tag: 1.6.3-patched@sha256:023626bbf20db076ee04769132fa40851b2fa2530db044bac935bc3ab217f96d
             envFrom:
               - secretRef:
                   name: bazarr-secret
