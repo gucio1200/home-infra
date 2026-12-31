@@ -28,8 +28,8 @@ spec:
         containers:
           app:
             image:
-              repository: docker.io/nodered/node-red
-              tag: 5.0.12
+              repository: ghcr.io/gucio1200/patched/docker.io/nodered/node-red
+              tag: 5.0.12-patched@sha256:26b56d060dff00019c100c1e546ffa8b7eac560cc57b1d00e35d2d85e36d2c00
             resources:
               requests:
                 cpu: 5m
