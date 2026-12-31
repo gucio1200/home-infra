@@ -29,8 +29,8 @@ spec:
         containers:
           app:
             image:
-              repository: ghcr.io/home-operations/radarr
-              tag: 7.2.0.11156
+              repository: ghcr.io/gucio1200/patched/ghcr.io/home-operations/radarr
+              tag: 7.2.0.11156-patched@sha256:7387b0a6afe8ca442109e3e2e36f1958206d7dca2000c5bb59a637c848489e66
             env:
               RADARR__APP__INSTANCENAME: Radarr
               RADARR__AUTH__APIKEY:
