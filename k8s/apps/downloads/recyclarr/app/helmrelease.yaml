@@ -25,8 +25,8 @@ spec:
         containers:
           app:
             image:
-              repository: ghcr.io/recyclarr/recyclarr
-              tag: 9.3.0
+              repository: ghcr.io/gucio1200/patched/ghcr.io/recyclarr/recyclarr
+              tag: 9.3.0-patched@sha256:e5faf55df75d74c73ac94f6faf02eab69a9b412a630d5caf7819d83eaa92c001
             env:
               RECYCLARR_API_KEY_FILE: /secrets/api-key
             envFrom:
