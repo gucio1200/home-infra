@@ -25,8 +25,8 @@ spec:
           app:
             nameOverride: qui
             image:
-              repository: ghcr.io/autobrr/qui
-              tag: v1.40.0@sha256:5f84882afaa8ae814b9284355a9dc9858c56b10b5eed0bf174ac8d9143a673d8
+              repository: ghcr.io/gucio1200/patched/ghcr.io/autobrr/qui
+              tag: v1.40.0-patched@sha256:0a0f0faaee78b33668b219bbab55bfd865b76b387274ef077b83a6fea966a920
             env:
               QUI__HOST: 0.0.0.0
               QUI__PORT: &port 8080
