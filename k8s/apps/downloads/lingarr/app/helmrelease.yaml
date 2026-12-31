@@ -26,8 +26,8 @@ spec:
         containers:
           app:
             image:
-              repository: ghcr.io/lingarr-translate/lingarr
-              tag: 1.5.0@sha256:c448e581e0970525f6b29aad7db9e9389efe99d30e08b91498fddac68e831261
+              repository: ghcr.io/gucio1200/patched/ghcr.io/lingarr-translate/lingarr
+              tag: 1.5.0-patched@sha256:5cf874a72c77d7d7eba2d1ec36331e8b157794b7dac933f9a8cef4b6c0182fba
             env:
               TZ: Europe/Warsaw
               ASPNETCORE_URLS: http://+:9876
