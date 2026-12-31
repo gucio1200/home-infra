@@ -40,8 +40,8 @@ spec:
         containers:
           app:
             image:
-              repository: ghcr.io/home-operations/kopia
-              tag: 0.23.1@sha256:6025a14d5a673bc38de3efdf48711ee93f0130787798b677c85ca95d4eaa0f7a
+              repository: ghcr.io/gucio1200/patched/ghcr.io/home-operations/kopia
+              tag: 0.23.1-patched@sha256:178e24766c990a4f9fd5870fe6315bffa6bfdb17b2c427c9ee39271f449e8ffb
             env:
               KOPIA_WEB_ENABLED: true
               KOPIA_WEB_PORT: &port 8080
