@@ -25,8 +25,8 @@ spec:
         containers:
           app:
             image:
-              repository: ghcr.io/gucio1200/patched/ghcr.io/av1155/houndarr
-              tag: v1.14.0-patched@sha256:49eb6e9712dce00580fe111025d8d6deac08188068105ffbe05a0857c0e56cd0
+              repository: ghcr.io/av1155/houndarr
+              tag: v1.15.0@sha256:45da73bdf2fcfec89016ace307a456aa84eef154ada36d5d7605a8ec1850c560
             env:
               TZ: Europe/Warsaw
               HOUNDARR_PORT: &port 8877
