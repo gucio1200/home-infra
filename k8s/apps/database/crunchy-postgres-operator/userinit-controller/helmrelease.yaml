@@ -24,3 +24,9 @@ spec:
         type: RuntimeDefault
       privileged: false
       readOnlyRootFilesystem: true
+    volumes:
+      - name: tmp
+        emptyDir: {}
+    volumeMounts:
+      - name: tmp
+        mountPath: /tmp
