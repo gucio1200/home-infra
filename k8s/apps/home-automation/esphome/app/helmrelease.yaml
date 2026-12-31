@@ -66,8 +66,8 @@ spec:
 
           code-server:
             image:
-              repository: ghcr.io/coder/code-server
-              tag: 4.151.0@sha256:b38b1610d4571f3d63ef45ee6382ec5737fc333224f3e2e5a10e53bcead028ea
+              repository: ghcr.io/gucio1200/patched/ghcr.io/coder/code-server
+              tag: 4.151.0-patched@sha256:39071bd14ed34968f374902253277718b36c3bb85495d9b1228493903016c445
             args: [
               "--auth", "none",
               "--disable-telemetry",
