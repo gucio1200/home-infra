@@ -20,6 +20,14 @@
       separateMinorPatch: true,
     },
     {
+      description: "Hindsight chart and image",
+      groupName: "Hindsight",
+      matchPackageNames: ["ghcr.io/vectorize-io/**"],
+      group: {
+        commitMessageTopic: "{{{groupName}}} group",
+      },
+    },
+    {
       description: "Cilium chart",
       groupName: "cilium",
       matchPackageNames: ["quay.io/cilium/charts/cilium"],
