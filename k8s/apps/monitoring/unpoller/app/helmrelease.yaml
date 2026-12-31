@@ -79,3 +79,8 @@ spec:
             path: /metrics
             interval: 2m # Unifi API only polls at 2m intervals
             scrapeTimeout: 5s
+    persistence:
+      tmp:
+        type: emptyDir
+        globalMounts:
+          - path: /tmp
