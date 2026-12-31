@@ -210,6 +210,43 @@ nodes:
 #            dhcp: false
 #            mtu: 1500
 
+  - hostname: wr-2
+    controlPlane: false
+    ipAddress: 192.168.2.22
+    installDisk: /dev/sda
+    nameservers: *ns
+    networkInterfaces:
+      - interface: bond0
+        bond:
+          deviceSelectors:
+            - hardwareAddr: 80:e8:2c:1e:10:08
+              driver: r8169
+          mode: active-backup
+          miimon: 100
+        dhcp: true
+    schematic:
+      customization:
+        extraKernelArgs:
+          - -init_on_alloc
+          - -init_on_free
+          - -selinux
+          - apparmor=0
+          - init_on_alloc=0
+          - init_on_free=0
+          - intel_idle.max_cstate=2
+          - intel_iommu=on
+          - iommu=pt
+          - mitigations=off
+          - security=none
+          - net.ifnames=1
+          - reboot=pci
+          - sysctl.kernel.kexec_load_disabled=1
+          - talos.auditd.disabled=1
+        systemExtensions:
+          officialExtensions:
+            - siderolabs/intel-ucode
+            - siderolabs/realtek-firmware
+
 controlPlane:
   # Rendered into ResolverConfig (searchDomains.disableDefault) on Talos >= 1.12
   disableSearchDomain: true
