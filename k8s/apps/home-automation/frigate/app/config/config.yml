@@ -27,6 +27,8 @@ ffmpeg:
 detect:
   width: 1920
   height: 1080
+motion:
+  frame_alpha: 0.05
 birdseye:
   enabled: false
 record:
