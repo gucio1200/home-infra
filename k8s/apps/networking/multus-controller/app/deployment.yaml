@@ -105,7 +105,7 @@ spec:
                     app: multus-controller
       containers:
         - name: controller
-          image: unixology/multus-ct:f0fb4e8
+          image: ghcr.io/gucio1200/patched/docker.io/unixology/multus-ct:f0fb4e8-patched@sha256:c846f818fe300f07711c121794d4cfa1b3ec3b41befc87a1402afe4e4c0cc1c9
           imagePullPolicy: IfNotPresent
           ports:
             - containerPort: 8080
