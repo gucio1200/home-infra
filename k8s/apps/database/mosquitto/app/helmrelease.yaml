@@ -18,8 +18,8 @@ spec:
         containers:
           app:
             image:
-              repository: public.ecr.aws/docker/library/eclipse-mosquitto
-              tag: 2.0.23
+              repository: ghcr.io/gucio1200/patched/public.ecr.aws/docker/library/eclipse-mosquitto
+              tag: 2.0.23-patched@sha256:9b20e2590b1bfc3859ece4860352cab73577c91efd7fc14b6d862a10aeb7a13f
             env:
               TZ: Europe/Warsaw
             securityContext:
