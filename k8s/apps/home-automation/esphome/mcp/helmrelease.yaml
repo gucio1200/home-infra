@@ -14,8 +14,8 @@ spec:
         containers:
           app:
             image:
-              repository: ghcr.io/loryanstrant/esphome-mcp
-              tag: 2026.09.0@sha256:1bcc357d9630c49e3b55766c427e0323c5e686c5f41fc1cf37c6b1ce329f253e
+              repository: ghcr.io/gucio1200/patched/ghcr.io/loryanstrant/esphome-mcp
+              tag: 2026.09.0-patched@sha256:fd6bdeb4ba9f8b4bec302e4cf8ce9e9391165e44eac989dd164bf10e1a578669
             env:
               ESPHOME_DASHBOARD_URL: http://esphome.home-automation.svc.cluster.local:6052
               FASTMCP_CHECK_FOR_UPDATES: "off"
