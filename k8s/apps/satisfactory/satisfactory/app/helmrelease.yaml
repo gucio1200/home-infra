@@ -65,8 +65,8 @@ spec:
           syncthing:
             dependsOn: satisfactory
             image:
-              repository: syncthing/syncthing
-              tag: 2.2
+              repository: ghcr.io/gucio1200/patched/docker.io/syncthing/syncthing
+              tag: 2.2-patched@sha256:df0e5ff6f1f2efba31433eccfdc14be1301199a50ee483c56dd54e0a7969b8ae
             securityContext:
               allowPrivilegeEscalation: false
               capabilities:
