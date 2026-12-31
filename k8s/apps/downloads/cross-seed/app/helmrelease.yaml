@@ -30,8 +30,8 @@ spec:
         containers:
           app:
             image:
-              repository: ghcr.io/cross-seed/cross-seed
-              tag: 6.13.11
+              repository: ghcr.io/gucio1200/patched/ghcr.io/cross-seed/cross-seed
+              tag: 6.13.11-patched@sha256:984d733777aab238d7ba0e9b3141c2e7c386aa0e200a57f34965a360bdef3e2a
             args:
               - daemon
               - -v
