@@ -13,6 +13,7 @@ resources:
   - ./frigate/ks.yaml
   - ./go2rtc/ks.yaml
   - ./wyoming-whisper/ks.yaml
+  - ./wyoming-tinyasr/ks.yaml
   - ./wyoming-piper/ks.yaml
   - ./ledfx/ks.yaml
   - ./zigbee/ks.yaml
