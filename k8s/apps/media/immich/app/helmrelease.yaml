@@ -100,8 +100,8 @@ spec:
               # the old PG14 cluster stays in ./pgdata on the same PVC until it is removed manually.
               PGDATA: /var/lib/postgresql/data/pgdata16
             image:
-              repository: ghcr.io/immich-app/postgres
-              tag: 16-vectorchord0.4.3-pgvectors0.2.0
+              repository: ghcr.io/gucio1200/patched/ghcr.io/immich-app/postgres
+              tag: 16-vectorchord0.4.3-pgvectors0.2.0-patched@sha256:7428eff34ba553382084156dc937d703081dec4ff3779d7d3040734c438e2e18
             resources:
               requests:
                 cpu: 10m
