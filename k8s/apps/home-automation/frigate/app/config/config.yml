@@ -387,4 +387,10 @@ classification:
         objects:
           - cat
         classification_type: sub_label
+    car:
+      threshold: 0.9
+      object_config:
+        objects:
+          - car
+        classification_type: sub_label
 version: 0.18-0
