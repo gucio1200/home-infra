@@ -17,8 +17,8 @@ spec:
         containers:
           app:
             image:
-              repository: ghcr.io/home-operations/tautulli
-              tag: 2.19.2@sha256:6056e5719cf8b1d07b85cacecbe4334c7849b79636721e35b2e42745672886e2
+              repository: ghcr.io/gucio1200/patched/ghcr.io/home-operations/tautulli
+              tag: 2.19.2-patched@sha256:931ca0cfcef61698fddf5cee40206d3a867ac0f0feb857945fb2bc7d9bab3156
             env:
               TZ: Europe/Warsaw
               TAUTULLI_HTTP_BASE_URL: https://tautulli.k8sj.io
