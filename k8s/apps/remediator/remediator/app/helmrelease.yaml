@@ -75,6 +75,9 @@ spec:
         name: home-infra
         pathPrefix: k8s/
         credentialsSecret: remediator-github
+      pullRequests:
+        packages: true
+        vulnerabilities: true
       platform: Flux
       sources:
         seccompDefault: true
