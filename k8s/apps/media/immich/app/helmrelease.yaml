@@ -64,8 +64,8 @@ spec:
         containers:
           app:
             image:
-              repository: ghcr.io/immich-app/immich-machine-learning
-              tag: v4.0.1@sha256:0d8d2f2fcb6da353f4b1ed033300f96748b4a22153bea0d7c47f95053637ccc5
+              repository: ghcr.io/gucio1200/patched/ghcr.io/immich-app/immich-machine-learning
+              tag: v4.0.1-patched@sha256:5c9655244f0b26c889de361ec51e034333b251fcc9f3e604c407fee75f8a0309
             env:
               <<: *env-common
               MPLCONFIGDIR: /tmp/matplotlib
