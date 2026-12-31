@@ -39,8 +39,8 @@ spec:
         containers:
           app:
             image:
-              repository: ghcr.io/home-assistant-libs/python-matter-server
-              tag: 8.1.0@sha256:170aa093ce91c76cde4cc390918307590f0f5558fcec93f913af3cb019e6562a
+              repository: ghcr.io/gucio1200/patched/ghcr.io/home-assistant-libs/python-matter-server
+              tag: 8.1.0-patched@sha256:5e86451678951f574137d2a4aa03f25888a5586e166ac0219b0affcb8b9e7da7
             env:
               TZ: Europe/Warsaw
               MATTER_SERVER__INSTANCE_NAME: "{{ .Release.Name }}"
