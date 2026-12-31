@@ -8,6 +8,7 @@ import urllib.request
 from pathlib import Path
 
 import cv2
+import numpy
 from ultralytics import YOLO
 
 FRIGATE_URL = os.environ["FRIGATE_URL"]
@@ -18,6 +19,8 @@ MODELS = os.environ["MODELS"].split(",")
 FIRST_DAY = os.environ["FIRST_DAY"]
 RUN_SECONDS = float(os.environ["RUN_SECONDS"])
 CLASSES = {"person": 0, "bicycle": 1, "car": 2, "motorcycle": 3, "cat": 15, "dog": 16}
+ANIMALS = {CLASSES["cat"], CLASSES["dog"]}
+COLOUR_NOISE = 12
 CONFIDENCE = 0.3
 SAME_PLACE = 0.5
 SLOT_SECONDS = 1800
@@ -58,6 +61,11 @@ def detect(model, picture):
     return [(int(kind), box) for kind, box in zip(found[0].boxes.cls, found[0].boxes.xyxyn.tolist())]
 
 
+def is_night_animal(picture, objects):
+    infrared = numpy.ptp(picture, axis=2).max() < COLOUR_NOISE
+    return infrared and any(kind in ANIMALS for kind, _ in objects)
+
+
 def same_objects(first, second):
     everything_found = all(contains(second, item) for item in first)
     return len(first) == len(second) and everything_found and all(contains(first, item) for item in second)
@@ -66,7 +74,7 @@ def same_objects(first, second):
 def agreed_objects(models, event, picture):
     own, *judges = models
     objects = detect(own, picture)
-    if not contains(objects, event_object(event)):
+    if not contains(objects, event_object(event)) or is_night_animal(picture, objects):
         return []
     for judge in judges:
         seen = detect(judge, picture)
