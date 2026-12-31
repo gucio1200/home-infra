@@ -124,11 +124,36 @@ spec:
 
     affinity:
       nodeAffinity:
+        requiredDuringSchedulingIgnoredDuringExecution:
+          nodeSelectorTerms:
+            - matchExpressions:
+                - key: feature.node.kubernetes.io/cpu-cpuid.AVX2
+                  operator: DoesNotExist
         preferredDuringSchedulingIgnoredDuringExecution:
           - weight: 100
             preference:
               matchExpressions:
-                - key: feature.node.kubernetes.io/cpu-cpuid.AVX2
-                  operator: In
-                  values:
-                    - "true"
+                - key: node-role.kubernetes.io/control-plane
+                  operator: DoesNotExist
+      podAntiAffinity:
+        requiredDuringSchedulingIgnoredDuringExecution:
+          - topologyKey: kubernetes.io/hostname
+            namespaces:
+              - database
+            labelSelector:
+              matchLabels:
+                app.kubernetes.io/name: mosquitto
+          - topologyKey: kubernetes.io/hostname
+            namespaces:
+              - database
+              - home-automation
+            labelSelector:
+              matchLabels:
+                postgres-operator.crunchydata.com/data: postgres
+        preferredDuringSchedulingIgnoredDuringExecution:
+          - weight: 100
+            podAffinityTerm:
+              topologyKey: kubernetes.io/hostname
+              namespaces:
+                - home-automation
+              labelSelector: {}
