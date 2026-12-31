@@ -15,8 +15,8 @@ spec:
         containers:
           app:
             image:
-              repository: openspeedtest/latest
-              tag: v2.0.9
+              repository: ghcr.io/gucio1200/patched/docker.io/openspeedtest/latest
+              tag: v2.0.9-patched@sha256:543302280f70ab62a3606b647f4d2fb6225d818e83ed25af93360c013f0e1769
             probes:
               liveness: &probes
                 enabled: true
