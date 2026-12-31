@@ -23,8 +23,8 @@ spec:
         containers:
           app:
             image:
-              repository: docker.io/rhasspy/wyoming-piper
-              tag: 2.5.7@sha256:c20e2b4db66e4deafab706bc9200243f6848e87d42e17aa9c7c22b7f8b9d7020
+              repository: ghcr.io/gucio1200/patched/docker.io/rhasspy/wyoming-piper
+              tag: 2.5.7-patched@sha256:11adaa7361ad2092c51eafe6564d5de8cfe4e9b959e1ac422bf4146f27975c25
             args:
               - --voice
               - en_US-lessac-medium
