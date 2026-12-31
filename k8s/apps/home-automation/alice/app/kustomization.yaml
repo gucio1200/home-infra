@@ -9,5 +9,6 @@ configMapGenerator:
     files:
       - alice.conf=./resources/alice.conf
       - frigate_crops.py=./resources/frigate_crops.py
+      - label_crops.py=./resources/label_crops.py
 generatorOptions:
   disableNameSuffixHash: true
