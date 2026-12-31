@@ -30,8 +30,8 @@ spec:
         containers:
           app:
             image:
-              repository: ghcr.io/home-operations/sonarr
-              tag: 5.0.0.3250
+              repository: ghcr.io/gucio1200/patched/ghcr.io/home-operations/sonarr
+              tag: 5.0.0.3250-patched@sha256:c022c69b60b914d0c23475991696d150d4a1970a658b97668a1af6ae04df798e
             env:
               SONARR__APP__INSTANCENAME: Sonarr
               SONARR__AUTH__APIKEY:
