@@ -101,8 +101,8 @@ cameras:
         doorbell_talk: doorbell_talk
     detect:
       enabled: true
-      width: 640
-      height: 480
+      width: 1280
+      height: 960
     motion:
       mask:
         motion_mask_1:
@@ -121,9 +121,6 @@ cameras:
           input_args: preset-rtsp-restream
           roles:
             - record
-        - path: rtsp://127.0.0.1:8554/doorbell_sub
-          input_args: preset-rtsp-restream
-          roles:
             - detect
 #  camera_1:
 #    detect:
