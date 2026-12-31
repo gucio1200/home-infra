@@ -6,7 +6,7 @@ metadata:
   name: mcp-tools-embedding
 spec:
   model: sentence-transformers/all-MiniLM-L6-v2
-  image: ghcr.io/huggingface/text-embeddings-inference:cpu-latest@sha256:83cf30c2b32dcea10a2f09f51ee6728c10b7d25195cbe4927b8baa3d50c32024
+  image: ghcr.io/gucio1200/patched/ghcr.io/huggingface/text-embeddings-inference:cpu-latest-patched@sha256:398b2ab91d7d60cdacfcfd61af85500aae8799e22fc5cb25faa985152bab44b3
   env:
     - name: HOSTNAME
       value: "::"
