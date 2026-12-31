@@ -1,0 +1,81 @@
+---
+apiVersion: helm.toolkit.fluxcd.io/v2
+kind: HelmRelease
+metadata:
+  name: wyoming-tinyasr
+spec:
+  chartRef:
+    kind: OCIRepository
+    name: wyoming-tinyasr
+  interval: 30m
+  install:
+    remediation:
+      retries: 3
+  upgrade:
+    cleanupOnFail: true
+    remediation:
+      strategy: rollback
+      retries: 3
+  values:
+    defaultPodOptions:
+      securityContext:
+        runAsNonRoot: true
+        seccompProfile:
+          type: RuntimeDefault
+    controllers:
+      wyoming-tinyasr:
+        strategy: RollingUpdate
+        annotations:
+          reloader.stakater.com/auto: "true"
+        pod:
+          affinity:
+            nodeAffinity:
+              preferredDuringSchedulingIgnoredDuringExecution:
+                - weight: 100
+                  preference:
+                    matchExpressions:
+                      - key: feature.node.kubernetes.io/cpu-cpuid.AVX2
+                        operator: Exists
+        containers:
+          app:
+            image:
+              repository: ghcr.io/gucio1200/wyoming-tinyasr
+              tag: 0.3.0@sha256:553347046538bfc1329310b218fc1d94847943f818589b482e519c8753b1c232
+            args:
+              - --language
+              - pl,en
+              - --hass
+              - http://home-assistant-app.home-automation.svc.cluster.local:8123
+              - --threads
+              - "8"
+              - --debug
+            envFrom:
+              - secretRef:
+                  name: wyoming-tinyasr-secret
+            probes:
+              liveness: &probes
+                enabled: true
+                custom: true
+                spec:
+                  tcpSocket:
+                    port: &port 10300
+                  periodSeconds: 10
+                  timeoutSeconds: 5
+                  failureThreshold: 5
+              readiness: *probes
+            securityContext:
+              allowPrivilegeEscalation: false
+              capabilities: { drop: ["ALL"] }
+              readOnlyRootFilesystem: true
+            resources:
+              requests:
+                cpu: 250m
+                memory: 256Mi
+              limits:
+                memory: 1Gi
+    service:
+      app:
+        controller: wyoming-tinyasr
+        ports:
+          wyoming:
+            port: *port
