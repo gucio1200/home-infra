@@ -14,7 +14,7 @@ spec:
       envoyDeployment:
         replicas: 2
         container:
-          image: mirror.gcr.io/envoyproxy/envoy:v1.40.2
+          image: ghcr.io/gucio1200/patched/mirror.gcr.io/envoyproxy/envoy:v1.40.2-patched@sha256:307efbeb1ad77ea13f63269d74262ec83c0a460809e9e64f18a36241c29e7d62
           resources:
             requests:
               cpu: 100m
