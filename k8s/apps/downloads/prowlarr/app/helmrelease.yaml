@@ -34,8 +34,8 @@ spec:
         containers:
           app:
             image:
-              repository: ghcr.io/home-operations/prowlarr
-              tag: 3.2.1.5871
+              repository: ghcr.io/gucio1200/patched/ghcr.io/home-operations/prowlarr
+              tag: 3.2.1.5871-patched@sha256:bdc7fbe7a2f1cf3d5a12ffac3f6ce32cbcf7ac5cd5215f65c353a513225a423c
             env:
               PROWLARR__APP__INSTANCENAME: Prowlarr
               PROWLARR__AUTH__APIKEY:
