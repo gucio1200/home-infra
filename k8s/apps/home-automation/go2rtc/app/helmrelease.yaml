@@ -33,7 +33,7 @@ spec:
           app:
             image:
               repository: ghcr.io/gucio1200/patched/ghcr.io/alexxit/go2rtc
-              tag: 1.11.0-patched@sha256:34ac83782fc459c931a63033bcce0402920ef93ef5d5604f877c30680abe572f
+              tag: 1.11.0-patched@sha256:ecad637f66b56a9cadf4b7c23351b0aa1b5d1c5bc19509c8fdfda1e5638a54a4
             probes:
               liveness: &probes
                 enabled: true
