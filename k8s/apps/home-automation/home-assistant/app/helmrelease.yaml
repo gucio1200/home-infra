@@ -50,8 +50,8 @@ spec:
         containers:
           app:
             image:
-              repository: ghcr.io/home-operations/home-assistant
-              tag: 2026.12.4
+              repository: ghcr.io/gucio1200/patched/ghcr.io/home-operations/home-assistant
+              tag: 2026.12.4-patched@sha256:d5279dbec2ce52068fa58c22623dbb262f3ca18023d82b7819315e6e01f798a0
             env:
               VENV_FOLDER: /venv
               PGTARGETSESSIONATTRS: read-write
