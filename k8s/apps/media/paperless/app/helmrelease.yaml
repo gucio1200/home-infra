@@ -18,8 +18,8 @@ spec:
         containers:
           app:
             image:
-              repository: ghcr.io/paperless-ngx/paperless-ngx
-              tag: 3.6.3
+              repository: ghcr.io/gucio1200/patched/ghcr.io/paperless-ngx/paperless-ngx
+              tag: 3.6.3-patched@sha256:52c05efb980ddfda4426c4dcae4273cb505cd008355f0981b6052673e3ebc81f
             env:
               # Configure application
               PAPERLESS_SECRET_KEY: # required since v3
