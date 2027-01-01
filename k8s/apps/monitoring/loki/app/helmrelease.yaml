@@ -166,6 +166,9 @@ spec:
 
     test:
       enabled: false
+    memcached:
+      image:
+        tag: 1.6.47-alpine@sha256:6cddaa7796e9322de7ca2778b48ed7878c51b6514acaa68773f3282a75c76f32
 
   valuesFrom:
     - kind: Secret
