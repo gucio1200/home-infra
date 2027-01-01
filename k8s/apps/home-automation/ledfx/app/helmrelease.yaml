@@ -46,8 +46,8 @@ spec:
         containers:
           pulse:
             image:
-              repository: unixology/pulse
-              tag: "11081659"
+              repository: ghcr.io/gucio1200/patched/docker.io/unixology/pulse
+              tag: "11081659-patched@sha256:61d28342a4d27c93aed93363b13230cfd28972b6351fe8eb2317edae5af1881d"
             env:
               PULSE_SERVER: "unix:/tmp/pulseaudio.socket"
             probes:
