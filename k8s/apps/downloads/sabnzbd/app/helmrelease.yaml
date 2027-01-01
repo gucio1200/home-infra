@@ -30,8 +30,8 @@ spec:
         containers:
           app:
             image:
-              repository: ghcr.io/home-operations/sabnzbd
-              tag: 5.2.1
+              repository: ghcr.io/gucio1200/patched/ghcr.io/home-operations/sabnzbd
+              tag: 5.2.1-patched@sha256:4cb42ecb168d1f7225fe8baa00e30b9337c0e53b51c220c4f46d5b3910c0f7bf
             env:
               CROSS_SEED_HOST: cross-seed.downloads.svc.cluster.local:2468
               SABNZBD__PORT: &port 8080
