@@ -36,8 +36,8 @@ spec:
           app:
             nameOverride: wg
             image:
-              repository: docker.io/unixology/wg
-              tag: "2027.1.1.101@sha256:96f06af2db276165efe873d5dc778c24f7838f92ab147e6a203aaf3f27f0a83e"
+              repository: ghcr.io/gucio1200/patched/docker.io/unixology/wg
+              tag: "2027.1.1.101-patched@sha256:4cfbc15e3a2e2a7d90ad37eaafca1ff3d1567ef86fc398830ddba4ffbd06f59a"
             env:
               CHECK_URL: https://1.1.1.1/cdn-cgi/trace
               REGENERATE_ON_START: "true"
