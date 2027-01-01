@@ -38,3 +38,10 @@ spec:
         runAsGroup: 65532
         runAsUser: 65532
         runAsNonRoot: true
+  postRenderers:
+    - kustomize:
+        patches:
+          - target:
+              "kind": "Deployment"
+              "name": "dragonfly-operator"
+            patch: '{"apiVersion":"apps/v1","kind":"Deployment","metadata":{"name":"dragonfly-operator"},"spec":{"template":{"spec":{"containers":[{"name":"kube-rbac-proxy","volumeMounts":[{"mountPath":"/tmp","name":"tmp"}]},{"name":"manager","volumeMounts":[{"mountPath":"/tmp","name":"manager-tmp"}]}],"volumes":[{"emptyDir":{},"name":"tmp"},{"emptyDir":{},"name":"manager-tmp"}]}}}}'
