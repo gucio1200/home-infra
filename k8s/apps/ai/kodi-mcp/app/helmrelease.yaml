@@ -16,8 +16,8 @@ spec:
         initContainers:
           download:
             image:
-              repository: docker.io/library/alpine
-              tag: 3.25@sha256:deacde40308b959536d03736c06b3d40e090189155a25fe244ec5c606cf9dc2e
+              repository: ghcr.io/gucio1200/patched/docker.io/library/alpine
+              tag: 3.25-patched@sha256:9af948dbc96405fe84126a54904bf668192d3f7fd7f490406bab8f4c6818186f
             command: ["/bin/sh", "-ec"]
             args:
               - |
