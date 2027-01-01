@@ -112,3 +112,8 @@ spec:
     persistence:
       config:
         existingClaim: prowlarr-config
+      tmpfs:
+        type: emptyDir
+        globalMounts:
+          - path: /tmp
+            subPath: tmp
