@@ -18,8 +18,8 @@ spec:
         containers:
           app:
             image:
-              repository: ghcr.io/gucio1200/patched/ghcr.io/koenkk/zigbee2mqtt
-              tag: 2.14.4-patched@sha256:49cf29b6820dbb1c6e22d21e2b9002baebdd17fd3972d789a6f74ebe3f063d58
+              repository: ghcr.io/koenkk/zigbee2mqtt
+              tag: 2.15.0@sha256:f173c54df9b0570dac089f90b030afef725e635b9d84c3cec7018548e5debe6e
             env:
               TZ: Europe/Warsaw
               Z2M_WATCHDOG: default
