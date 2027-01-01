@@ -40,7 +40,7 @@ spec:
           config:
             image: &image
               repository: docker.io/ultralytics/ultralytics
-              tag: 8.4.265-python-export@sha256:9284a9ed3214ac1c307cfdcca194b9e08747edc5146e8e839f4f99a99e440707
+              tag: 8.4.272-python-export@sha256:489a97b1a78eca6e7a2e9e3f2d88dfbff470e4e70696cedd346809a2247f0dc0
             command:
               - cp
               - --update=none
