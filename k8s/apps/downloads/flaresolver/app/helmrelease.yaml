@@ -24,8 +24,8 @@ spec:
           app:
             nameOverride: flaresolver
             image:
-              repository: ghcr.io/flaresolverr/flaresolverr
-              tag: v3.5.2
+              repository: ghcr.io/gucio1200/patched/ghcr.io/flaresolverr/flaresolverr
+              tag: v3.5.2-patched@sha256:4a0a58aa7346636bc1ab2dc231fe65587c5f20844d4c0004cec2f0cd9404ee13
             args:
               - sh
               - -c
