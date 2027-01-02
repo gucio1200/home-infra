@@ -74,8 +74,8 @@ spec:
           app:
             nameOverride: pnp
             image:
-              repository: docker.io/unixology/pnp
-              tag: "2027.1.1.101@sha256:05b885b68e83aa39d3bc3a3a3f58537b31665e725d7b53a6b70e2ba3703ecd83"
+              repository: ghcr.io/gucio1200/patched/docker.io/unixology/pnp
+              tag: "2027.1.1.101-patched@sha256:6c439faf368d78bed489212360e2dbf7967c9a74acba4a52876997352fd02f1b"
             env:
               QBITTORRENT_HOST: http://qbittorrent.downloads.svc.cluster.local
               QBITTORRENT_PORT: *port
