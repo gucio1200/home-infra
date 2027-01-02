@@ -21,8 +21,8 @@ spec:
         containers:
           app:
             image:
-              repository: ghcr.io/gethomepage/homepage
-              tag: v2.11.1@sha256:65d652fe02e7372763dbb75cd0d2f537cdbf9c0e9faf2803b27111f0212f4b76
+              repository: ghcr.io/gucio1200/patched/ghcr.io/gethomepage/homepage
+              tag: v2.11.1-patched@sha256:8c80563c10fb05f874babd745cbac74eac1677056fe75de6e946ee94eb3eaccf
             env:
               HOMEPAGE_ALLOWED_HOSTS: &host "apps.k8sj.io"
             envFrom:
