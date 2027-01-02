@@ -4,5 +4,6 @@ kind: Kustomization
 resources:
   - ./ocirepository.yaml
   - ./externalsecret.yaml
+  - ./alertmanagerconfig.yaml
   - ./litellmvirtualkey.yaml
   - ./helmrelease.yaml
