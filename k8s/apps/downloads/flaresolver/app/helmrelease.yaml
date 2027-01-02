@@ -26,6 +26,14 @@ spec:
             image:
               repository: ghcr.io/flaresolverr/flaresolverr
               tag: v3.5.2
+            args:
+              - sh
+              - -c
+              - |-
+                if [ -x /usr/bin/chromedriver ]; then
+                  cp /usr/bin/chromedriver /app/chromedriver
+                fi
+                exec /usr/local/bin/python -u /app/flaresolverr.py
             resources:
               requests:
                 cpu: 15m
