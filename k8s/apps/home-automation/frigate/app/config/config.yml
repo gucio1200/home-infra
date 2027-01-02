@@ -147,6 +147,14 @@ cameras:
       enabled: true
       width: 1920
       height: 1080
+    objects:
+      filters:
+        car:
+          mask:
+            object_mask_1:
+              friendly_name: Stolik w ogrodzie (auto)
+              enabled: true
+              coordinates: 0.46,0.1,0.495,0.1,0.495,0.155,0.46,0.155
     motion:
       mask:
         motion_mask_1:
