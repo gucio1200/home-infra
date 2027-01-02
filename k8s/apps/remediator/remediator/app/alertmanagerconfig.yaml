@@ -1,0 +1,26 @@
+---
+apiVersion: monitoring.coreos.com/v1alpha1
+kind: AlertmanagerConfig
+metadata:
+  name: remediator
+spec:
+  route:
+    receiver: discord
+    groupBy:
+      - alertname
+    groupWait: 1m
+    groupInterval: 15m
+    repeatInterval: 24h
+    matchers:
+      - name: severity
+        matchType: =~
+        value: warning|critical
+  receivers:
+    - name: discord
+      discordConfigs:
+        - apiURL:
+            name: remediator-discord
+            key: webhook-url
+          sendResolved: true
+          title: '{{ if eq .Status "firing" }}Problem{{ else }}Solved{{ end }}: {{ (index .Alerts 0).Annotations.summary }}'
+          message: '{{ range .Alerts.Firing }}{{ .Annotations.description }}{{ "\n" }}{{ end }}'
